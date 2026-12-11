@@ -4,10 +4,10 @@ import { CreditCard, Wallet, Banknote, Smartphone } from 'lucide-react';
 import { formatCompactCurrency, formatCurrency } from '../utils/formatters';
 
 const COLOR_MAP = {
-  Cash: '#00E676',
-  UPI: '#22D3EE',
-  Card: '#A855F7',
-  Wallet: '#FFB300',
+  UPI: '#0ea5e9',
+  Cash: '#10b981',
+  Card: '#8b5cf6',
+  Wallet: '#f59e0b',
 };
 
 export const PaymentBreakdown = ({ paymentBreakdown = {} }) => {
@@ -21,24 +21,23 @@ export const PaymentBreakdown = ({ paymentBreakdown = {} }) => {
   const totalPayment = data.reduce((sum, item) => sum + item.value, 0);
 
   return (
-    <div className="cyber-card cyber-card-hover p-6 rounded-3xl h-full flex flex-col">
-      <div className="flex items-start justify-between gap-2 mb-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <CreditCard className="w-5 h-5 text-emerald-400" />
-            <h3 className="font-display text-lg font-bold text-white tracking-tight">
-              How Customers Paid
-            </h3>
-          </div>
-          <p className="text-xs text-slate-400 mt-0.5">Payment split by method</p>
+    <div className="app-card p-6 h-full flex flex-col">
+      <div className="mb-3">
+        <div className="flex items-center gap-2">
+          <CreditCard className="w-5 h-5 text-emerald-600" />
+          <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+            Payment Methods
+          </h3>
         </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          Revenue breakdown by payment type
+        </p>
       </div>
 
-      {/* Centered Donut with Total inside ring */}
-      <div className="relative h-48 w-full my-1">
+      <div className="relative h-44 w-full my-1">
         {data.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-slate-500 text-sm text-center">
-            No payment data recorded for selected period
+          <div className="h-full flex items-center justify-center text-slate-400 text-sm text-center">
+            No payment data recorded in this period
           </div>
         ) : (
           <>
@@ -48,26 +47,21 @@ export const PaymentBreakdown = ({ paymentBreakdown = {} }) => {
                   data={data}
                   cx="50%"
                   cy="50%"
-                  innerRadius={54}
-                  outerRadius={78}
+                  innerRadius={52}
+                  outerRadius={74}
                   paddingAngle={4}
                   dataKey="value"
                 >
                   {data.map((entry) => (
-                    <Cell
-                      key={entry.name}
-                      fill={COLOR_MAP[entry.name] || '#64748B'}
-                      stroke="rgba(6,8,15,0.9)"
-                      strokeWidth={2}
-                    />
+                    <Cell key={entry.name} fill={COLOR_MAP[entry.name] || '#64748b'} stroke="none" />
                   ))}
                 </Pie>
                 <Tooltip formatter={(val) => [formatCurrency(val), 'Collected']} />
               </PieChart>
             </ResponsiveContainer>
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-[10px] font-mono uppercase text-slate-400">Collected</span>
-              <span className="text-sm font-black text-white tabular-nums">
+              <span className="text-[10px] font-semibold uppercase text-slate-400">Collected</span>
+              <span className="text-sm font-extrabold text-slate-900 dark:text-white tabular-nums">
                 {formatCompactCurrency(totalPayment)}
               </span>
             </div>
@@ -75,34 +69,32 @@ export const PaymentBreakdown = ({ paymentBreakdown = {} }) => {
         )}
       </div>
 
-      {/* Clean Progress Bar Rows */}
       <div className="space-y-2.5 mt-auto pt-2">
         {data.map((item) => {
           const Icon = item.icon;
           const pct = totalPayment > 0 ? Math.round((item.value / totalPayment) * 100) : 0;
-          const color = COLOR_MAP[item.name] || '#64748B';
+          const color = COLOR_MAP[item.name] || '#64748b';
 
           return (
-            <div
-              key={item.name}
-              className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-1.5"
-            >
+            <div key={item.name} className="space-y-1">
               <div className="flex items-center justify-between text-xs">
                 <div className="flex items-center gap-2">
                   <div
-                    className="w-7 h-7 rounded-lg flex items-center justify-center"
-                    style={{ backgroundColor: `${color}20`, color }}
+                    className="w-6 h-6 rounded-lg flex items-center justify-center"
+                    style={{ backgroundColor: `${color}18`, color }}
                   >
                     <Icon className="w-3.5 h-3.5" />
                   </div>
-                  <span className="font-bold text-white">{item.name}</span>
-                  <span className="text-[11px] text-slate-400 tabular-nums">({pct}%)</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-100">
+                    {item.name}
+                  </span>
+                  <span className="text-slate-400 tabular-nums">({pct}%)</span>
                 </div>
-                <span className="font-extrabold text-white tabular-nums">
+                <span className="font-bold text-slate-900 dark:text-white tabular-nums">
                   {formatCurrency(item.value)}
                 </span>
               </div>
-              <div className="h-1.5 w-full rounded-full bg-white/5 overflow-hidden">
+              <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                 <div
                   className="h-full rounded-full transition-all duration-500"
                   style={{ width: `${pct}%`, backgroundColor: color }}

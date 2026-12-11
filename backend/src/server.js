@@ -18,12 +18,9 @@ io.on('connection', (socket) => {
   // Client connected
 });
 
-// Attach io to express app so routes can broadcast
+// Routes read this on each request. Middleware registered later never runs
+// for matched routes, so io must be set here and read inside app.js.
 app.set('io', io);
-app.use((req, res, next) => {
-  req.io = io;
-  next();
-});
 
 const startServer = async () => {
   try {

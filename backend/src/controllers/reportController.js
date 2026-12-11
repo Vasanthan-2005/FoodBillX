@@ -50,6 +50,44 @@ class ReportController {
     }
   }
 
+  async getExpenses(req, res, next) {
+    try {
+      const expensesData = await reportService.getExpensesList(req.query);
+      return sendSuccess(res, 200, 'Expenses retrieved successfully', expensesData);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async deleteExpense(req, res, next) {
+    try {
+      const { id } = req.params;
+      const result = await reportService.deleteExpenseById(id);
+      if (!result) {
+        throw new AppError('Expense not found', 404);
+      }
+      if (req.io) {
+        req.io.emit('data_updated', {
+          source: 'expense_deleted',
+          expenseId: id,
+          timestamp: new Date().toISOString(),
+        });
+      }
+      return sendSuccess(res, 200, 'Expense deleted successfully', result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getMenu(req, res, next) {
+    try {
+      const menuData = await reportService.getMenuOverview();
+      return sendSuccess(res, 200, 'Menu catalog retrieved successfully', menuData);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getCustomers(req, res, next) {
     try {
       const customersData = await reportService.getCustomersList(req.query);

@@ -11,6 +11,8 @@ import 'sync_manager.dart';
 
 const String kBackgroundDailySyncTask = 'com.foodbillx.daily_10pm_sync_task';
 const String kBackgroundDailySyncUniqueName = 'foodbillx_nightly_10pm_sync';
+const String kBackgroundOnlinePushTask = 'com.foodbillx.online_pending_push_task';
+const String kBackgroundOnlinePushUniqueName = 'foodbillx_online_pending_push';
 
 // ==============================================================================
 // ⏰ AUTO-SYNC SCHEDULE CONFIGURATION
@@ -66,8 +68,10 @@ void callbackDispatcher() {
         print('[BackgroundSyncWorker] Woke up at $timeStr for 10:00 PM sync.');
       }
 
-      // 2. Schedule next day's 10:00 PM sync immediately
-      await BackgroundSyncService.scheduleNightly10PmTask();
+      // 2. Schedule next day's 10:00 PM sync only when nightly alarm fired
+      if (taskName == kBackgroundDailySyncTask) {
+        await BackgroundSyncService.scheduleNightly10PmTask();
+      }
 
       // 3. Check connectivity
       final connectivity = ConnectivityService();
@@ -89,13 +93,15 @@ void callbackDispatcher() {
       }
 
       if (kDebugMode) {
-        print('[BackgroundSyncWorker] 10:00 PM triggered! Uploading $pendingCount unsynced records...');
+        print('[BackgroundSyncWorker] Uploading $pendingCount unsynced records in background...');
       }
 
-      // 5. Send unsynced changes to backend
+      // 5. Push unsynced changes to backend without altering local data
       final apiClient = ApiClient();
       final syncManager = SyncManager(apiClient, connectivity);
-      final res = await syncManager.sync();
+      final res = taskName == kBackgroundOnlinePushTask
+          ? await syncManager.pushOnly()
+          : await syncManager.sync();
 
       if (res.success) {
         if (kDebugMode) {
@@ -172,6 +178,26 @@ class BackgroundSyncService {
       );
     } catch (e) {
       if (kDebugMode) print('[BackgroundSyncService] Failed to schedule nightly sync: $e');
+    }
+  }
+
+  /// Schedules a one-off Android WorkManager task constrained to active network
+  /// connectivity so offline bills/expenses upload even if the app is closed.
+  static Future<void> scheduleOnlinePendingSyncTask() async {
+    try {
+      if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+        return;
+      }
+      await Workmanager().registerOneOffTask(
+        kBackgroundOnlinePushUniqueName,
+        kBackgroundOnlinePushTask,
+        constraints: Constraints(
+          networkType: NetworkType.connected,
+        ),
+        existingWorkPolicy: ExistingWorkPolicy.keep,
+      );
+    } catch (e) {
+      if (kDebugMode) print('[BackgroundSyncService] Online retry task schedule error: $e');
     }
   }
 

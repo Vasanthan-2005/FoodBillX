@@ -320,6 +320,13 @@ class SyncManager {
     }
   }
 
+  String _toLocalIso(dynamic raw) {
+    if (raw == null) return DateTime.now().toIso8601String();
+    final parsed = DateTime.tryParse(raw.toString().trim());
+    if (parsed == null) return DateTime.now().toIso8601String();
+    return parsed.toLocal().toIso8601String();
+  }
+
   Future<void> _mergeRemoteData(Map<String, dynamic> data) async {
     final db = await _localDb.database;
 
@@ -342,9 +349,9 @@ class SyncManager {
             'category': e['category'] ?? 'Miscellaneous',
             'title': e['title'] ?? e['category'] ?? '',
             'amount': (e['amount'] as num?)?.toDouble() ?? 0.0,
-            'date': e['date'] ?? e['createdAt'] ?? DateTime.now().toIso8601String(),
+            'date': _toLocalIso(e['date'] ?? e['createdAt']),
             'notes': e['notes'] ?? '',
-            'updated_at': e['updatedAt'] ?? DateTime.now().toIso8601String(),
+            'updated_at': _toLocalIso(e['updatedAt']),
             'sync_status': 'synced',
           },
           where: 'server_id = ?',
@@ -357,10 +364,10 @@ class SyncManager {
           'category': e['category'] ?? 'Miscellaneous',
           'title': e['title'] ?? e['category'] ?? '',
           'amount': (e['amount'] as num?)?.toDouble() ?? 0.0,
-          'date': e['date'] ?? e['createdAt'] ?? DateTime.now().toIso8601String(),
+          'date': _toLocalIso(e['date'] ?? e['createdAt']),
           'notes': e['notes'] ?? '',
-          'created_at': e['createdAt'] ?? DateTime.now().toIso8601String(),
-          'updated_at': e['updatedAt'] ?? DateTime.now().toIso8601String(),
+          'created_at': _toLocalIso(e['createdAt']),
+          'updated_at': _toLocalIso(e['updatedAt']),
           'sync_status': 'synced',
           'deleted_at': null,
         });
@@ -384,7 +391,7 @@ class SyncManager {
             'server_id': serverId,
             'icon': c['icon'] ?? 'receipt_long',
             'is_active': (c['isActive'] ?? true) ? 1 : 0,
-            'updated_at': c['updatedAt'] ?? DateTime.now().toIso8601String(),
+            'updated_at': _toLocalIso(c['updatedAt']),
             'sync_status': 'synced',
           },
           where: 'name = ?',
@@ -397,8 +404,8 @@ class SyncManager {
           'name': name,
           'icon': c['icon'] ?? 'receipt_long',
           'is_active': (c['isActive'] ?? true) ? 1 : 0,
-          'created_at': c['createdAt'] ?? DateTime.now().toIso8601String(),
-          'updated_at': c['updatedAt'] ?? DateTime.now().toIso8601String(),
+          'created_at': _toLocalIso(c['createdAt']),
+          'updated_at': _toLocalIso(c['updatedAt']),
           'sync_status': 'synced',
           'deleted_at': null,
         });
@@ -428,7 +435,7 @@ class SyncManager {
             'icon': c['icon'] ?? 'fastfood',
             'sort_order': c['sortOrder'] ?? 0,
             'is_active': (c['isActive'] ?? true) ? 1 : 0,
-            'updated_at': c['updatedAt'] ?? DateTime.now().toIso8601String(),
+            'updated_at': _toLocalIso(c['updatedAt']),
             'sync_status': 'synced',
           },
           where: 'id = ?',
@@ -442,8 +449,8 @@ class SyncManager {
           'icon': c['icon'] ?? 'fastfood',
           'sort_order': c['sortOrder'] ?? 0,
           'is_active': (c['isActive'] ?? true) ? 1 : 0,
-          'created_at': c['createdAt'] ?? DateTime.now().toIso8601String(),
-          'updated_at': c['updatedAt'] ?? DateTime.now().toIso8601String(),
+          'created_at': _toLocalIso(c['createdAt']),
+          'updated_at': _toLocalIso(c['updatedAt']),
           'sync_status': 'synced',
           'deleted_at': null,
         });
@@ -505,7 +512,7 @@ class SyncManager {
             'is_veg': (m['isVeg'] ?? true) ? 1 : 0,
             'is_available': (m['isAvailable'] ?? true) ? 1 : 0,
             'sort_order': m['sortOrder'] ?? 0,
-            'updated_at': m['updatedAt'] ?? DateTime.now().toIso8601String(),
+            'updated_at': _toLocalIso(m['updatedAt']),
             'sync_status': 'synced',
           },
           where: 'id = ?',
@@ -525,8 +532,8 @@ class SyncManager {
           'is_veg': (m['isVeg'] ?? true) ? 1 : 0,
           'is_available': (m['isAvailable'] ?? true) ? 1 : 0,
           'sort_order': m['sortOrder'] ?? 0,
-          'created_at': m['createdAt'] ?? DateTime.now().toIso8601String(),
-          'updated_at': m['updatedAt'] ?? DateTime.now().toIso8601String(),
+          'created_at': _toLocalIso(m['createdAt']),
+          'updated_at': _toLocalIso(m['updatedAt']),
           'sync_status': 'synced',
           'deleted_at': null,
         });
@@ -556,7 +563,7 @@ class SyncManager {
             'total_spent': (c['totalSpent'] as num?)?.toDouble() ?? 0.0,
             'loyalty_points': c['loyaltyPoints'] ?? 0,
             'loyalty_card_number': c['loyaltyCardNumber'] ?? '',
-            'updated_at': c['updatedAt'] ?? DateTime.now().toIso8601String(),
+            'updated_at': _toLocalIso(c['updatedAt']),
             'sync_status': 'synced',
           },
           where: 'phone = ?',
@@ -575,8 +582,8 @@ class SyncManager {
           'total_spent': (c['totalSpent'] as num?)?.toDouble() ?? 0.0,
           'loyalty_points': c['loyaltyPoints'] ?? 0,
           'loyalty_card_number': c['loyaltyCardNumber'] ?? '',
-          'created_at': c['createdAt'] ?? DateTime.now().toIso8601String(),
-          'updated_at': c['updatedAt'] ?? DateTime.now().toIso8601String(),
+          'created_at': _toLocalIso(c['createdAt']),
+          'updated_at': _toLocalIso(c['updatedAt']),
           'sync_status': 'synced',
           'deleted_at': null,
         });
@@ -609,7 +616,7 @@ class SyncManager {
             'order_status': o['orderStatus'] ?? 'completed',
             'payment_status': o['paymentStatus'] ?? 'paid',
             'notes': o['notes'] ?? '',
-            'updated_at': o['updatedAt'] ?? DateTime.now().toIso8601String(),
+            'updated_at': _toLocalIso(o['updatedAt']),
             'sync_status': 'synced',
           },
           where: 'id = ?',
@@ -636,15 +643,50 @@ class SyncManager {
           'payment_method': o['paymentMethod'] ?? 'cash',
           'payment_status': o['paymentStatus'] ?? 'paid',
           'notes': o['notes'] ?? '',
-          'created_at': o['createdAt'] ?? DateTime.now().toIso8601String(),
-          'updated_at': o['updatedAt'] ?? DateTime.now().toIso8601String(),
+          'created_at': _toLocalIso(o['createdAt']),
+          'updated_at': _toLocalIso(o['updatedAt']),
           'sync_status': 'synced',
           'deleted_at': null,
         });
       }
     }
 
-    // 7. Merge Settings
+    // 7. Merge Monthly Budgets
+    final remoteBudgets = data['monthlyBudgets'] as List? ?? [];
+    for (final b in remoteBudgets) {
+      if (b is! Map) continue;
+      final month = b['month']?.toString();
+      if (month == null || month.isEmpty) continue;
+      final existing = await db.query('monthly_budgets', where: 'id = ?', whereArgs: [month]);
+      if (existing.isNotEmpty) {
+        if (existing.first['sync_status'] != 'synced') continue;
+        await db.update(
+          'monthly_budgets',
+          {
+            'budget_amount': (b['budgetAmount'] as num?)?.toDouble() ?? 0.0,
+            'notes': b['notes'] ?? '',
+            'updated_at': _toLocalIso(b['updatedAt']),
+            'sync_status': 'synced',
+          },
+          where: 'id = ?',
+          whereArgs: [month],
+        );
+      } else {
+        await db.insert(
+          'monthly_budgets',
+          {
+            'id': month,
+            'month': month,
+            'budget_amount': (b['budgetAmount'] as num?)?.toDouble() ?? 0.0,
+            'notes': b['notes'] ?? '',
+            'updated_at': _toLocalIso(b['updatedAt']),
+            'sync_status': 'synced',
+          },
+        );
+      }
+    }
+
+    // 8. Merge Settings
     if (data['settings'] is Map) {
       final s = Map<String, dynamic>.from(data['settings']);
       final existing = await db.query('business_settings', where: 'id = ?', whereArgs: ['singleton']);
@@ -666,7 +708,9 @@ class SyncManager {
             'loyalty_target_visits': s['loyaltyTargetVisits'] ?? 6,
             'loyalty_reward_type': s['loyaltyRewardType'] ?? 'Free Drink',
             'loyalty_reward_description': s['loyaltyRewardDescription'] ?? 'Free Drink',
-            'updated_at': s['updatedAt'] ?? DateTime.now().toIso8601String(),
+            if (s.containsKey('monthlyExpenseBudget'))
+              'monthly_expense_budget': (s['monthlyExpenseBudget'] as num?)?.toDouble() ?? 0.0,
+            'updated_at': _toLocalIso(s['updatedAt']),
             'sync_status': 'synced',
           },
           where: 'id = ?',

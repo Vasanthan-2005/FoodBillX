@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/utils/pdf_invoice_helper.dart';
@@ -337,6 +338,8 @@ class BillingNotifier extends StateNotifier<BillingState> {
         );
       }).toList();
 
+      final orderTimestamp = DateTime.now();
+
       final createdOrder = await _orderRepo.create(
         prefix: prefix,
         customerServerId: checkout.customerId,
@@ -350,11 +353,12 @@ class BillingNotifier extends StateNotifier<BillingState> {
         serviceChargeAmount: checkout.serviceChargeAmount,
         grandTotal: checkout.grandTotal,
         paymentMethod: checkout.paymentMethod,
+        createdAt: orderTimestamp,
       );
 
       final orderNumber = createdOrder.orderNumber;
 
-      // Auto-refresh Dashboard and Orders data
+      // Auto-refresh local UI state immediately (100% offline-safe)
       _ref.read(dashboardProvider.notifier).refresh();
       _ref.read(ordersProvider.notifier).loadOrders(forceSpinner: false);
       if (checkout.customerPhone.isNotEmpty) {
@@ -362,7 +366,8 @@ class BillingNotifier extends StateNotifier<BillingState> {
       }
 
       clearCart();
-      _ref.read(syncProvider.notifier).autoSyncIfOnline();
+      // Queue background cloud push without blocking checkout or invoice PDF
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush(immediate: true));
 
       try {
         final pdfFile = await PdfInvoiceHelper.generateInvoicePdf(
@@ -374,7 +379,7 @@ class BillingNotifier extends StateNotifier<BillingState> {
           invoiceFooter:
               settings?.invoiceFooter ?? 'Thank you for dining with us!',
           orderNumber: orderNumber,
-          orderDate: DateTime.now(),
+          orderDate: orderTimestamp,
           customerName: checkout.customerName,
           customerPhone: checkout.customerPhone,
           loyaltyCardNumber: checkout.loyaltyCardNumber,

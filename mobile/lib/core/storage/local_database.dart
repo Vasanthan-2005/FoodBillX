@@ -438,7 +438,7 @@ class LocalDatabase {
         'is_active': 1,
         'created_at': now,
         'updated_at': now,
-        'sync_status': 'synced',
+        'sync_status': 'pendingCreate',
         'deleted_at': null,
       });
     }
@@ -2304,6 +2304,17 @@ class LocalDatabase {
     return 'paid';
   }
 
+  /// Converts a locally stored ISO-8601 timestamp into an explicit UTC ISO string (`...Z`)
+  /// so cloud servers in any timezone preserve the exact instant the record was created.
+  String? _toUtcIsoForCloud(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final parsed = DateTime.tryParse(trimmed);
+    if (parsed == null) return trimmed;
+    return parsed.toUtc().toIso8601String();
+  }
+
   String _resolveOperationType(String syncStatus, String? serverId) {
     if (syncStatus == 'pendingDelete') return 'delete';
     if (syncStatus == 'pendingCreate') return 'create';
@@ -2314,9 +2325,14 @@ class LocalDatabase {
     final db = await database;
     int count = 0;
     const tables = [
+      'business_settings',
+      'expense_categories',
+      'categories',
+      'menu_items',
+      'expenses',
+      'monthly_budgets',
       'customers',
       'orders',
-      'business_settings',
     ];
     for (final t in tables) {
       final res = await db.rawQuery("SELECT COUNT(*) as c FROM $t WHERE sync_status != 'synced'");
@@ -2353,11 +2369,185 @@ class LocalDatabase {
           'loyaltyTargetVisits': r['loyalty_target_visits'] ?? 6,
           'loyaltyRewardType': r['loyalty_reward_type'] ?? 'Free Drink',
           'loyaltyRewardDescription': r['loyalty_reward_description'] ?? 'Free Drink',
+          'monthlyExpenseBudget': r['monthly_expense_budget'] ?? 0.0,
+          if (_toUtcIsoForCloud(r['updated_at'] as String?) != null)
+            'updatedAt': _toUtcIsoForCloud(r['updated_at'] as String?),
         },
       ));
     }
 
-    // 2. Customers (preload lookup map so orders avoid N+1 server_id queries)
+    // 2. Expense Categories
+    final expCatRows = await db.query('expense_categories', where: "sync_status != 'synced'");
+    for (final r in expCatRows) {
+      final localId = r['id'] as String;
+      final serverId = r['server_id'] as String?;
+      final status = r['sync_status'] as String;
+      final opType = _resolveOperationType(status, serverId);
+      if (opType == 'delete' && (serverId == null || serverId.isEmpty)) {
+        await db.delete('expense_categories', where: 'id = ?', whereArgs: [localId]);
+        continue;
+      }
+
+      ops.add(SyncQueueItem(
+        operationId: 'expenseCategory:$localId:$opType:${r['updated_at'] ?? ''}',
+        entityType: 'expenseCategory',
+        operationType: opType,
+        localId: localId,
+        serverId: serverId,
+        payload: {
+          'name': (r['name'] as String? ?? '').trim(),
+          'icon': r['icon'] ?? 'receipt_long',
+          'isActive': (r['is_active'] as int? ?? 1) == 1,
+          if (_toUtcIsoForCloud(r['created_at'] as String?) != null)
+            'createdAt': _toUtcIsoForCloud(r['created_at'] as String?),
+          if (_toUtcIsoForCloud(r['updated_at'] as String?) != null)
+            'updatedAt': _toUtcIsoForCloud(r['updated_at'] as String?),
+        },
+      ));
+    }
+
+    // 3. Menu Categories (preload server_id map for menu items)
+    final catServerIdMap = <String, String>{};
+    final allCatIds = await db.query('categories', columns: ['id', 'server_id']);
+    for (final c in allCatIds) {
+      final cid = c['id'] as String?;
+      final sid = c['server_id'] as String?;
+      if (cid != null && sid != null && sid.isNotEmpty) {
+        catServerIdMap[cid] = sid;
+      }
+    }
+
+    final catRows = await db.query('categories', where: "sync_status != 'synced'");
+    for (final r in catRows) {
+      final localId = r['id'] as String;
+      final serverId = r['server_id'] as String?;
+      final status = r['sync_status'] as String;
+      final opType = _resolveOperationType(status, serverId);
+      if (opType == 'delete' && (serverId == null || serverId.isEmpty)) {
+        await db.delete('categories', where: 'id = ?', whereArgs: [localId]);
+        continue;
+      }
+
+      ops.add(SyncQueueItem(
+        operationId: 'category:$localId:$opType:${r['updated_at'] ?? ''}',
+        entityType: 'category',
+        operationType: opType,
+        localId: localId,
+        serverId: serverId,
+        payload: {
+          'name': (r['name'] as String? ?? '').trim(),
+          'icon': r['icon'] ?? 'fastfood',
+          'sortOrder': r['sort_order'] ?? 0,
+          'isActive': (r['is_active'] as int? ?? 1) == 1,
+          if (_toUtcIsoForCloud(r['created_at'] as String?) != null)
+            'createdAt': _toUtcIsoForCloud(r['created_at'] as String?),
+          if (_toUtcIsoForCloud(r['updated_at'] as String?) != null)
+            'updatedAt': _toUtcIsoForCloud(r['updated_at'] as String?),
+        },
+      ));
+    }
+
+    // 4. Menu Items
+    final menuRows = await db.query('menu_items', where: "sync_status != 'synced'");
+    for (final r in menuRows) {
+      final localId = r['id'] as String;
+      final serverId = r['server_id'] as String?;
+      final status = r['sync_status'] as String;
+      final opType = _resolveOperationType(status, serverId);
+      if (opType == 'delete' && (serverId == null || serverId.isEmpty)) {
+        await db.delete('menu_items', where: 'id = ?', whereArgs: [localId]);
+        continue;
+      }
+
+      final rawCatId = r['category_id'] as String?;
+      String? catRef;
+      if (rawCatId != null && rawCatId.isNotEmpty) {
+        catRef = catServerIdMap[rawCatId] ?? rawCatId;
+      }
+
+      ops.add(SyncQueueItem(
+        operationId: 'menuItem:$localId:$opType:${r['updated_at'] ?? ''}',
+        entityType: 'menuItem',
+        operationType: opType,
+        localId: localId,
+        serverId: serverId,
+        payload: {
+          'category': catRef,
+          'categoryId': catRef,
+          'name': (r['name'] as String? ?? '').trim(),
+          'description': r['description'] ?? '',
+          'price': (r['price'] as num?)?.toDouble() ?? 0.0,
+          'discount': (r['discount'] as num?)?.toDouble() ?? 0.0,
+          'gstPercentage': (r['gst_percentage'] as num?)?.toDouble() ?? 0.0,
+          'image': r['image'] ?? '',
+          'isVeg': (r['is_veg'] as int? ?? 1) == 1,
+          'isAvailable': (r['is_available'] as int? ?? 1) == 1,
+          'sortOrder': r['sort_order'] ?? 0,
+          if (_toUtcIsoForCloud(r['created_at'] as String?) != null)
+            'createdAt': _toUtcIsoForCloud(r['created_at'] as String?),
+          if (_toUtcIsoForCloud(r['updated_at'] as String?) != null)
+            'updatedAt': _toUtcIsoForCloud(r['updated_at'] as String?),
+        },
+      ));
+    }
+
+    // 5. Expenses
+    final expenseRows = await db.query('expenses', where: "sync_status != 'synced'");
+    for (final r in expenseRows) {
+      final localId = r['id'] as String;
+      final serverId = r['server_id'] as String?;
+      final status = r['sync_status'] as String;
+      final opType = _resolveOperationType(status, serverId);
+      if (opType == 'delete' && (serverId == null || serverId.isEmpty)) {
+        await db.delete('expenses', where: 'id = ?', whereArgs: [localId]);
+        continue;
+      }
+
+      ops.add(SyncQueueItem(
+        operationId: 'expense:$localId:$opType:${r['updated_at'] ?? ''}',
+        entityType: 'expense',
+        operationType: opType,
+        localId: localId,
+        serverId: serverId,
+        payload: {
+          'category': r['category'] ?? 'Miscellaneous',
+          'title': (r['title'] as String?)?.trim().isNotEmpty == true
+              ? r['title']
+              : (r['category'] ?? 'Expense'),
+          'amount': (r['amount'] as num?)?.toDouble() ?? 0.0,
+          'date': _toUtcIsoForCloud(r['date'] as String?) ??
+              _toUtcIsoForCloud(r['created_at'] as String?) ??
+              DateTime.now().toUtc().toIso8601String(),
+          'notes': r['notes'] ?? '',
+          if (_toUtcIsoForCloud(r['created_at'] as String?) != null)
+            'createdAt': _toUtcIsoForCloud(r['created_at'] as String?),
+          if (_toUtcIsoForCloud(r['updated_at'] as String?) != null)
+            'updatedAt': _toUtcIsoForCloud(r['updated_at'] as String?),
+        },
+      ));
+    }
+
+    // 6. Monthly Expense Budgets
+    final budgetRows = await db.query('monthly_budgets', where: "sync_status != 'synced'");
+    for (final r in budgetRows) {
+      final localId = r['id'] as String;
+      ops.add(SyncQueueItem(
+        operationId: 'monthlyBudget:$localId:update:${r['updated_at'] ?? ''}',
+        entityType: 'monthlyBudget',
+        operationType: 'update',
+        localId: localId,
+        serverId: null,
+        payload: {
+          'month': r['month'] ?? localId,
+          'budgetAmount': (r['budget_amount'] as num?)?.toDouble() ?? 0.0,
+          'notes': r['notes'] ?? '',
+          if (_toUtcIsoForCloud(r['updated_at'] as String?) != null)
+            'updatedAt': _toUtcIsoForCloud(r['updated_at'] as String?),
+        },
+      ));
+    }
+
+    // 7. Customers (preload lookup map so orders avoid N+1 server_id queries)
     final custServerIdMap = <String, String>{};
     final allCustIds = await db.query('customers', columns: ['id', 'server_id']);
     for (final c in allCustIds) {
@@ -2389,17 +2579,22 @@ class LocalDatabase {
           'name': r['name'] ?? '',
           'phone': (r['phone'] as String? ?? '').trim(),
           'address': r['address'] ?? '',
-          'birthday': r['birthday'],
+          if (r['birthday'] != null && r['birthday'].toString().trim().isNotEmpty)
+            'birthday': _toUtcIsoForCloud(r['birthday']?.toString()),
           'notes': r['notes'] ?? '',
           'totalVisits': r['total_visits'] ?? 0,
           'totalSpent': r['total_spent'] ?? 0.0,
           'loyaltyPoints': r['loyalty_points'] ?? 0,
           'loyaltyCardNumber': r['loyalty_card_number'] ?? '',
+          if (_toUtcIsoForCloud(r['created_at'] as String?) != null)
+            'createdAt': _toUtcIsoForCloud(r['created_at'] as String?),
+          if (_toUtcIsoForCloud(r['updated_at'] as String?) != null)
+            'updatedAt': _toUtcIsoForCloud(r['updated_at'] as String?),
         },
       ));
     }
 
-    // 3. Orders (preload menu_items server_id lookup map to avoid N*items queries)
+    // 8. Orders (preload menu_items server_id lookup map to avoid N*items queries)
     final menuServerIdMap = <String, String>{};
     final allMenuIds = await db.query('menu_items', columns: ['id', 'server_id']);
     for (final m in allMenuIds) {
@@ -2478,17 +2673,17 @@ class LocalDatabase {
         'notes': r['notes'] ?? '',
       };
 
-      final createdAt = r['created_at'] as String?;
-      final updatedAt = r['updated_at'] as String?;
-      if (createdAt != null && createdAt.isNotEmpty) {
-        orderPayload['createdAt'] = createdAt;
+      final createdAtUtc = _toUtcIsoForCloud(r['created_at'] as String?);
+      final updatedAtUtc = _toUtcIsoForCloud(r['updated_at'] as String?);
+      if (createdAtUtc != null) {
+        orderPayload['createdAt'] = createdAtUtc;
       }
-      if (updatedAt != null && updatedAt.isNotEmpty) {
-        orderPayload['updatedAt'] = updatedAt;
+      if (updatedAtUtc != null) {
+        orderPayload['updatedAt'] = updatedAtUtc;
       }
 
       ops.add(SyncQueueItem(
-        operationId: 'order:$localId:$opType:${updatedAt ?? ''}',
+        operationId: 'order:$localId:$opType:${r['updated_at'] ?? ''}',
         entityType: 'order',
         operationType: opType,
         localId: localId,
@@ -2511,7 +2706,7 @@ class LocalDatabase {
       final updates = <String, dynamic>{
         'sync_status': 'synced',
       };
-      if (serverId != null && serverId.isNotEmpty) {
+      if (entityType != 'monthlyBudget' && serverId != null && serverId.isNotEmpty) {
         updates['server_id'] = serverId;
       }
       await db.update(tableName, updates, where: 'id = ?', whereArgs: [localId]);
@@ -2522,6 +2717,7 @@ class LocalDatabase {
     return switch (entityType) {
       'expense' => 'expenses',
       'expenseCategory' => 'expense_categories',
+      'monthlyBudget' => 'monthly_budgets',
       'category' => 'categories',
       'menuItem' => 'menu_items',
       'customer' => 'customers',

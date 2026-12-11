@@ -1,19 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { motion, AnimatePresence } from 'framer-motion';
-import { FuturisticBackdrop } from './components/FuturisticBackdrop';
 import { Header } from './components/Header';
-import { CulinaryMotionReel } from './components/CulinaryMotionReel';
 import { DateFilter } from './components/DateFilter';
 import { OverviewCards } from './components/OverviewCards';
 import { RevenueChart } from './components/RevenueChart';
-import { OrdersChart } from './components/OrdersChart';
 import { PaymentBreakdown } from './components/PaymentBreakdown';
+import { ExpensesSummaryCard } from './components/ExpensesSummaryCard';
+import { LatestOrdersPreview } from './components/LatestOrdersPreview';
 import { TopSellingItems } from './components/TopSellingItems';
 import { PeakHoursChart } from './components/PeakHoursChart';
 import { CustomerInsights } from './components/CustomerInsights';
 import { CustomersDirectory } from './components/CustomersDirectory';
 import { RecentOrdersTable } from './components/RecentOrdersTable';
+import { ExpensesPage } from './components/ExpensesPage';
+import { MenuDirectory } from './components/MenuDirectory';
 import { ExportActions } from './components/ExportActions';
 import { SkeletonCard, SkeletonChart } from './components/SkeletonLoader';
 import { useReportsData } from './hooks/useReportsData';
@@ -21,11 +21,11 @@ import { useReportsData } from './hooks/useReportsData';
 const queryClient = new QueryClient();
 
 function formatSlicerLabel(period, refDate, customRange) {
-  if (period === 'allTime') return 'All Time (Full History)';
+  if (period === 'allTime') return 'All Time';
   if (period === 'custom' && customRange.startDate && customRange.endDate) {
     return `${customRange.startDate} to ${customRange.endDate}`;
   }
-  if (period === 'yearly') return `${refDate.getFullYear()} Full Year`;
+  if (period === 'yearly') return `${refDate.getFullYear()}`;
   if (period === 'monthly') {
     return refDate.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
   }
@@ -60,6 +60,25 @@ function MainDashboard() {
   const [currentPeriod, setCurrentPeriod] = useState('monthly');
   const [refDate, setRefDate] = useState(() => new Date());
   const [customRange, setCustomRange] = useState({ startDate: '', endDate: '' });
+  const [isDark, setIsDark] = useState(() => {
+    try {
+      return localStorage.getItem('hmb_web_theme') === 'dark';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (isDark) {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      localStorage.setItem('hmb_web_theme', isDark ? 'dark' : 'light');
+    } catch (_) {}
+  }, [isDark]);
 
   const filterParams = useMemo(
     () => ({
@@ -81,7 +100,6 @@ function MainDashboard() {
     error,
     refetch,
     isFetching,
-    lastUpdated,
     socketConnected,
   } = useReportsData(filterParams);
 
@@ -185,28 +203,27 @@ function MainDashboard() {
     [currentPeriod, refDate, customRange]
   );
 
-  return (
-    <div className="min-h-screen text-slate-100 pb-16 relative selection:bg-[#FF6D00] selection:text-white">
-      <FuturisticBackdrop />
+  const showDateFilter =
+    activeTab === 'reports' ||
+    activeTab === 'orders' ||
+    activeTab === 'expenses' ||
+    activeTab === 'export';
 
+  return (
+    <div className="min-h-screen pb-14">
       <Header
         settings={settings}
         syncStatus={syncStatus}
-        lastUpdated={lastUpdated}
         isFetching={isFetching}
         socketConnected={socketConnected}
         onRefresh={refetch}
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        isDark={isDark}
+        onToggleTheme={() => setIsDark((d) => !d)}
       />
 
-      <CulinaryMotionReel
-        analytics={analytics}
-        settings={settings}
-        periodLabel={periodLabel}
-      />
-
-      {(activeTab === 'reports' || activeTab === 'orders' || activeTab === 'export') && (
+      {showDateFilter && (
         <DateFilter
           currentPeriod={currentPeriod}
           refDate={refDate}
@@ -228,128 +245,112 @@ function MainDashboard() {
 
       <main className="max-w-7xl mx-auto px-4 md:px-8">
         {isError && (
-          <div className="cyber-panel p-4 mb-6 rounded-2xl border border-rose-500/35 bg-rose-500/10 text-rose-300 text-xs font-semibold flex items-center justify-between">
+          <div className="p-4 mb-6 rounded-2xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-200 text-xs font-semibold flex items-center justify-between">
             <span>Unable to connect to backend server: {error?.message}</span>
             <button
               type="button"
               onClick={refetch}
-              className="px-3 py-1 bg-rose-500 text-white rounded-lg font-bold"
+              className="px-3 py-1.5 bg-rose-600 text-white rounded-lg font-bold"
             >
               Retry
             </button>
           </div>
         )}
 
-        <AnimatePresence mode="wait">
-          {activeTab === 'reports' && (
-            <motion.div
-              key="reports-tab"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.25 }}
-            >
-              {isLoading ? (
-                <div className="space-y-6">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <SkeletonCard />
-                    <SkeletonCard />
-                    <SkeletonCard />
-                    <SkeletonCard />
-                  </div>
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                    <div className="lg:col-span-8">
-                      <SkeletonChart />
-                    </div>
-                    <div className="lg:col-span-4">
-                      <SkeletonChart />
-                    </div>
-                  </div>
+        {activeTab === 'reports' && (
+          isLoading ? (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <SkeletonCard />
+                <SkeletonCard />
+                <SkeletonCard />
+                <SkeletonCard />
+                <SkeletonCard />
+                <SkeletonCard />
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div className="lg:col-span-8">
+                  <SkeletonChart />
                 </div>
-              ) : (
-                <div className="space-y-6">
-                  <OverviewCards
-                    kpis={analytics?.kpis}
-                    customerInsights={analytics?.customerInsights}
+                <div className="lg:col-span-4">
+                  <SkeletonChart />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              <OverviewCards
+                kpis={analytics?.kpis}
+                customerInsights={analytics?.customerInsights}
+                onOpenOrders={() => setActiveTab('orders')}
+                onOpenExpenses={() => setActiveTab('expenses')}
+                onOpenCustomers={() => setActiveTab('customers')}
+              />
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div className="lg:col-span-8">
+                  <RevenueChart dailyTrend={analytics?.dailyTrend} />
+                </div>
+                <div className="lg:col-span-4">
+                  <PaymentBreakdown paymentBreakdown={analytics?.paymentBreakdown} />
+                </div>
+
+                <div className="lg:col-span-6">
+                  <LatestOrdersPreview
+                    recentOrders={analytics?.recentOrders}
+                    onOpenAllOrders={() => setActiveTab('orders')}
                   />
-
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                    <div className="lg:col-span-8">
-                      <RevenueChart dailyTrend={analytics?.dailyTrend} />
-                    </div>
-                    <div className="lg:col-span-4">
-                      <PaymentBreakdown paymentBreakdown={analytics?.paymentBreakdown} />
-                    </div>
-
-                    <div className="lg:col-span-6">
-                      <TopSellingItems topSellingItems={analytics?.topSellingItems} />
-                    </div>
-                    <div className="lg:col-span-6">
-                      <PeakHoursChart hourlyData={analytics?.hourlyData} />
-                    </div>
-
-                    <div className="lg:col-span-6">
-                      <OrdersChart dailyTrend={analytics?.dailyTrend} />
-                    </div>
-                    <div className="lg:col-span-6">
-                      <CustomerInsights customerInsights={analytics?.customerInsights} />
-                    </div>
-                  </div>
                 </div>
-              )}
-            </motion.div>
-          )}
+                <div className="lg:col-span-6">
+                  <ExpensesSummaryCard
+                    expenseBreakdown={analytics?.expenseBreakdown}
+                    kpis={analytics?.kpis}
+                    onOpenExpenses={() => setActiveTab('expenses')}
+                  />
+                </div>
 
-          {activeTab === 'orders' && (
-            <motion.div
-              key="orders-tab"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.25 }}
-            >
-              <RecentOrdersTable
-                filterParams={filterParams}
-                settings={settings}
-                fallbackOrders={analytics?.recentOrders}
-              />
-            </motion.div>
-          )}
+                <div className="lg:col-span-4">
+                  <TopSellingItems topSellingItems={analytics?.topSellingItems} />
+                </div>
+                <div className="lg:col-span-4">
+                  <PeakHoursChart hourlyData={analytics?.hourlyData} />
+                </div>
+                <div className="lg:col-span-4">
+                  <CustomerInsights customerInsights={analytics?.customerInsights} />
+                </div>
+              </div>
+            </div>
+          )
+        )}
 
-          {activeTab === 'customers' && (
-            <motion.div
-              key="customers-tab"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.25 }}
-            >
-              <CustomersDirectory />
-            </motion.div>
-          )}
+        {activeTab === 'orders' && (
+          <RecentOrdersTable
+            filterParams={filterParams}
+            settings={settings}
+            fallbackOrders={analytics?.recentOrders}
+          />
+        )}
 
-          {activeTab === 'export' && (
-            <motion.div
-              key="export-tab"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.25 }}
-            >
-              <ExportActions
-                analytics={analytics}
-                settings={settings}
-                periodLabel={periodLabel}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {activeTab === 'expenses' && (
+          <ExpensesPage filterParams={filterParams} analytics={analytics} />
+        )}
+
+        {activeTab === 'menu' && <MenuDirectory />}
+
+        {activeTab === 'customers' && <CustomersDirectory />}
+
+        {activeTab === 'export' && (
+          <ExportActions
+            analytics={analytics}
+            settings={settings}
+            syncStatus={syncStatus}
+            periodLabel={periodLabel}
+          />
+        )}
       </main>
 
-      <footer className="text-center text-xs text-slate-500 py-6 border-t border-white/10 mt-12 no-print">
-        <p>
-          {settings?.businessName || 'HMB Bills'} • Cloud Business Dashboard
-        </p>
+      <footer className="text-center text-xs text-slate-400 py-6 border-t border-slate-200 dark:border-slate-800 mt-10 no-print">
+        <p>{settings?.businessName || 'HMB Bills'} • Restaurant Operations & Cloud Backup</p>
       </footer>
     </div>
   );

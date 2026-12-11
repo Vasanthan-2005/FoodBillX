@@ -38,6 +38,7 @@ class OrderRepository {
     required double grandTotal,
     required String paymentMethod,
     String notes = '',
+    DateTime? createdAt,
   }) async {
     return await _localDb.insertOrder(
       orderNumber: orderNumber,
@@ -54,6 +55,7 @@ class OrderRepository {
       grandTotal: grandTotal,
       paymentMethod: paymentMethod,
       notes: notes,
+      createdAt: createdAt,
     );
   }
 

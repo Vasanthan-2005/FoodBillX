@@ -1,5 +1,5 @@
 import React from 'react';
-import { Users, UserPlus, RefreshCcw, Crown, HeartHandshake } from 'lucide-react';
+import { Users, Crown, HeartHandshake } from 'lucide-react';
 import { formatCurrency, formatNumber } from '../utils/formatters';
 
 export const CustomerInsights = ({ customerInsights = {} }) => {
@@ -12,77 +12,69 @@ export const CustomerInsights = ({ customerInsights = {} }) => {
   } = customerInsights;
 
   return (
-    <div className="cyber-card cyber-card-hover p-6 rounded-3xl h-full flex flex-col">
-      <div className="flex items-center justify-between gap-2 mb-5">
-        <div>
-          <div className="flex items-center gap-2">
-            <Users className="w-5 h-5 text-cyan-400" />
-            <h3 className="font-display text-lg font-bold text-white tracking-tight">
-              Customer Loyalty Summary
-            </h3>
-          </div>
-          <p className="text-xs text-slate-400 mt-0.5">
-            First-time vs. returning guests and top regular customers
-          </p>
+    <div className="app-card p-6 h-full flex flex-col">
+      <div className="mb-4">
+        <div className="flex items-center gap-2">
+          <Users className="w-5 h-5 text-teal-600" />
+          <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+            Customer Highlights
+          </h3>
         </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          Repeat visitors and top regular customers
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 my-auto">
-        <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center justify-between gap-2">
-          <div className="space-y-1 min-w-0">
-            <span className="text-xs font-semibold text-slate-400 block">First-Time Guests</span>
-            <span className="text-2xl font-black text-white tabular-nums">
-              {formatNumber(newCustomers)}
-            </span>
-            <span className="text-[10px] text-slate-400 block">1 visit recorded</span>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center shrink-0">
-            <UserPlus className="w-5 h-5" />
-          </div>
+      <div className="grid grid-cols-2 gap-3 my-auto">
+        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+            First-Time Guests
+          </span>
+          <span className="text-xl font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5 block">
+            {formatNumber(newCustomers)}
+          </span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center justify-between gap-2">
-          <div className="space-y-1 min-w-0">
-            <span className="text-xs font-semibold text-slate-400 block">Repeat Guests</span>
-            <span className="text-2xl font-black text-emerald-400 tabular-nums">
-              {formatNumber(returningCustomers)}
-            </span>
-            <span className="text-[10px] text-emerald-400 font-bold block">
-              {returningPercent}% return rate
-            </span>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-            <RefreshCcw className="w-5 h-5" />
-          </div>
+        <div className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900">
+          <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 block">
+            Repeat Guests
+          </span>
+          <span className="text-xl font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums mt-0.5 block">
+            {formatNumber(returningCustomers)} ({returningPercent}%)
+          </span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center justify-between gap-2">
-          <div className="space-y-1 min-w-0">
-            <span className="text-xs font-semibold text-slate-400 block">Highest Spender</span>
-            <span className="text-sm font-bold text-white block truncate">
+        <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900 col-span-2 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300 block">
+              Top Spender
+            </span>
+            <span className="text-sm font-bold text-slate-900 dark:text-white truncate block">
               {highestSpender?.name || 'No customer yet'}
             </span>
-            <span className="text-sm font-black text-amber-400 tabular-nums block">
+          </div>
+          <div className="text-right shrink-0 flex items-center gap-2">
+            <span className="text-sm font-extrabold text-amber-700 dark:text-amber-300 tabular-nums">
               {formatCurrency(highestSpender?.amount || 0)}
             </span>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
-            <Crown className="w-5 h-5" />
+            <Crown className="w-4 h-4 text-amber-600" />
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center justify-between gap-2">
-          <div className="space-y-1 min-w-0">
-            <span className="text-xs font-semibold text-slate-400 block">Most Frequent Guest</span>
-            <span className="text-sm font-bold text-white block truncate">
+        <div className="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900 col-span-2 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="text-[11px] font-medium text-indigo-700 dark:text-indigo-300 block">
+              Most Frequent Visitor
+            </span>
+            <span className="text-sm font-bold text-slate-900 dark:text-white truncate block">
               {mostFrequent?.name || 'No customer yet'}
             </span>
-            <span className="text-sm font-black text-purple-400 tabular-nums block">
-              {formatNumber(mostFrequent?.visits || 0)} Visits
-            </span>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center shrink-0">
-            <HeartHandshake className="w-5 h-5" />
+          <div className="text-right shrink-0 flex items-center gap-2">
+            <span className="text-sm font-extrabold text-indigo-700 dark:text-indigo-300 tabular-nums">
+              {formatNumber(mostFrequent?.visits || 0)} visits
+            </span>
+            <HeartHandshake className="w-4 h-4 text-indigo-600" />
           </div>
         </div>
       </div>

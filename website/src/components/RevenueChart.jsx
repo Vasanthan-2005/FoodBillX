@@ -1,29 +1,44 @@
 import React from 'react';
 import {
   ResponsiveContainer,
-  AreaChart,
+  ComposedChart,
   Area,
+  Bar,
   XAxis,
   YAxis,
   Tooltip,
   CartesianGrid,
+  Legend,
 } from 'recharts';
-import { TrendingUp, Sparkles } from 'lucide-react';
+import { TrendingUp } from 'lucide-react';
 import { formatCompactCurrency, formatCurrency, formatNumber } from '../utils/formatters';
 
 const CustomTooltip = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
     const data = payload[0].payload;
+    const profit = (data.revenue || 0) - (data.expenses || 0);
     return (
-      <div className="cyber-panel p-3.5 rounded-xl border border-[#FF6D00]/40 shadow-2xl text-xs space-y-1.5">
-        <p className="font-bold text-white border-b border-white/10 pb-1">{data.label || label}</p>
-        <div className="flex items-center justify-between gap-5 text-[#FF8F00] font-bold tabular-nums">
-          <span>Sales Revenue:</span>
-          <span>{formatCurrency(data.revenue)}</span>
+      <div className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-lg text-xs space-y-1.5">
+        <p className="font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-1">
+          {data.label || label}
+        </p>
+        <div className="flex items-center justify-between gap-6 text-orange-600 dark:text-orange-400 font-semibold tabular-nums">
+          <span>Sales:</span>
+          <span>{formatCurrency(data.revenue || 0)}</span>
         </div>
-        <div className="flex items-center justify-between gap-5 text-cyan-300 font-semibold tabular-nums">
-          <span>Completed Orders:</span>
-          <span className="text-white">{formatNumber(data.orders)}</span>
+        <div className="flex items-center justify-between gap-6 text-rose-600 dark:text-rose-400 font-semibold tabular-nums">
+          <span>Expenses:</span>
+          <span>{formatCurrency(data.expenses || 0)}</span>
+        </div>
+        <div className="flex items-center justify-between gap-6 text-emerald-600 dark:text-emerald-400 font-bold tabular-nums pt-1 border-t border-slate-100 dark:border-slate-800">
+          <span>Net Profit:</span>
+          <span>{formatCurrency(profit)}</span>
+        </div>
+        <div className="flex items-center justify-between gap-6 text-slate-500 dark:text-slate-400 tabular-nums">
+          <span>Orders:</span>
+          <span className="font-semibold text-slate-800 dark:text-slate-200">
+            {formatNumber(data.orders || 0)}
+          </span>
         </div>
       </div>
     );
@@ -32,42 +47,40 @@ const CustomTooltip = ({ active, payload, label }) => {
 };
 
 export const RevenueChart = ({ dailyTrend = [] }) => {
-  const totalPeriodRevenue = dailyTrend.reduce((sum, d) => sum + (d.revenue || 0), 0);
-  const bestPoint = dailyTrend.reduce(
-    (best, d) => ((d.revenue || 0) > (best.revenue || 0) ? d : best),
-    { revenue: 0, label: '' }
-  );
+  const totalRevenue = dailyTrend.reduce((sum, d) => sum + (d.revenue || 0), 0);
+  const totalExpenses = dailyTrend.reduce((sum, d) => sum + (d.expenses || 0), 0);
 
   return (
-    <div className="cyber-card cyber-card-hover p-6 rounded-3xl h-full flex flex-col">
+    <div className="app-card p-6 h-full flex flex-col">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
         <div>
           <div className="flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-[#FF6D00]" />
-            <h3 className="font-display text-lg font-bold text-white tracking-tight">
-              Sales Revenue Trend
+            <TrendingUp className="w-5 h-5 text-orange-600" />
+            <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+              Sales vs. Expenses Over Time
             </h3>
           </div>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Total bill amounts collected across this timeframe
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Compare daily or monthly income against your recorded store expenses
           </p>
         </div>
 
-        <div className="flex items-center gap-3 flex-wrap">
-          {bestPoint.revenue > 0 && (
-            <div className="px-3 py-1.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-[11px] font-bold flex items-center gap-1.5 tabular-nums">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>
-                Best ({bestPoint.label}): {formatCompactCurrency(bestPoint.revenue)}
-              </span>
-            </div>
-          )}
-          <div className="text-left sm:text-right">
-            <span className="text-[10px] font-mono text-slate-400 uppercase font-bold block">
-              Period Total
+        <div className="flex items-center gap-4 text-right tabular-nums">
+          <div>
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+              Sales
             </span>
-            <span className="text-xl font-black text-[#FF8F00] tabular-nums">
-              {formatCurrency(totalPeriodRevenue)}
+            <span className="text-base font-extrabold text-orange-600 dark:text-orange-400">
+              {formatCurrency(totalRevenue)}
+            </span>
+          </div>
+          <div className="h-7 w-px bg-slate-200 dark:bg-slate-800" />
+          <div>
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+              Expenses
+            </span>
+            <span className="text-base font-extrabold text-rose-600 dark:text-rose-400">
+              {formatCurrency(totalExpenses)}
             </span>
           </div>
         </div>
@@ -75,24 +88,19 @@ export const RevenueChart = ({ dailyTrend = [] }) => {
 
       <div className="h-72 w-full mt-auto">
         {dailyTrend.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-slate-500 text-sm">
-            No sales revenue recorded for selected timeframe
+          <div className="h-full flex items-center justify-center text-slate-400 text-sm">
+            No sales or expense entries for this period
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={dailyTrend} margin={{ top: 10, right: 12, left: -10, bottom: 0 }}>
+            <ComposedChart data={dailyTrend} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
               <defs>
-                <linearGradient id="cyberRevGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#FF6D00" stopOpacity={0.55} />
-                  <stop offset="65%" stopColor="#FF9100" stopOpacity={0.14} />
-                  <stop offset="95%" stopColor="#FF6D00" stopOpacity={0.0} />
+                <linearGradient id="salesFillGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#ea580c" stopOpacity={0.25} />
+                  <stop offset="95%" stopColor="#ea580c" stopOpacity={0.0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid
-                strokeDasharray="3 3"
-                stroke="rgba(255, 255, 255, 0.06)"
-                vertical={false}
-              />
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.18)" vertical={false} />
               <XAxis
                 dataKey="label"
                 stroke="#64748B"
@@ -105,20 +113,28 @@ export const RevenueChart = ({ dailyTrend = [] }) => {
                 fontSize={11}
                 tickLine={false}
                 axisLine={false}
-                tickFormatter={(val) => formatCompactCurrency(val).replace('₹ ', '')}
+                tickFormatter={(val) => formatCompactCurrency(val).replace('₹', '')}
               />
               <Tooltip content={<CustomTooltip />} />
+              <Legend wrapperStyle={{ fontSize: '12px' }} />
+              <Bar
+                dataKey="expenses"
+                name="Expenses"
+                fill="#f43f5e"
+                radius={[4, 4, 0, 0]}
+                barSize={14}
+                opacity={0.75}
+              />
               <Area
                 type="monotone"
                 dataKey="revenue"
-                name="Revenue"
-                stroke="#FF6D00"
-                strokeWidth={3}
-                activeDot={{ r: 5, fill: '#FFB300', stroke: '#ffffff', strokeWidth: 2 }}
+                name="Sales Revenue"
+                stroke="#ea580c"
+                strokeWidth={2.5}
                 fillOpacity={1}
-                fill="url(#cyberRevGrad)"
+                fill="url(#salesFillGrad)"
               />
-            </AreaChart>
+            </ComposedChart>
           </ResponsiveContainer>
         )}
       </div>

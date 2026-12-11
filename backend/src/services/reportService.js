@@ -1,5 +1,11 @@
 const Order = require('../models/Order');
 const Customer = require('../models/Customer');
+const Expense = require('../models/Expense');
+const ExpenseCategory = require('../models/ExpenseCategory');
+const Category = require('../models/Category');
+const MenuItem = require('../models/MenuItem');
+const MonthlyBudget = require('../models/MonthlyBudget');
+const BusinessSettings = require('../models/BusinessSettings');
 const recordSyncDeletion = require('../utils/recordSyncDeletion');
 
 const TZ_OFFSET_MS = 5.5 * 3600 * 1000;
@@ -115,7 +121,7 @@ class ReportService {
       prevEnd = new Date(end.getTime() - 24 * 3600 * 1000);
     }
 
-    return { start, end, prevStart, prevEnd, period };
+    return { start, end, prevStart, prevEnd, period, refY: y, refM: m };
   }
 
   async getDashboardSummary() {
@@ -131,7 +137,18 @@ class ReportService {
 
     const validOrderMatch = { orderStatus: { $ne: 'refunded' } };
 
-    const [todayOrders, yesterdayOrders, weekOrders, monthOrders, overallOrders] = await Promise.all([
+    const [
+      todayOrders,
+      yesterdayOrders,
+      weekOrders,
+      monthOrders,
+      overallOrders,
+      todayExpenses,
+      weekExpenses,
+      monthExpenses,
+      overallExpenses,
+      expBreakdownAgg,
+    ] = await Promise.all([
       Order.aggregate([
         { $match: { ...validOrderMatch, createdAt: { $gte: startOfDay, $lte: endOfDay } } },
         { $group: { _id: null, totalRevenue: { $sum: '$grandTotal' }, count: { $sum: 1 } } },
@@ -152,6 +169,26 @@ class ReportService {
         { $match: validOrderMatch },
         { $group: { _id: null, totalRevenue: { $sum: '$grandTotal' }, count: { $sum: 1 } } },
       ]),
+      Expense.aggregate([
+        { $match: { date: { $gte: startOfDay, $lte: endOfDay } } },
+        { $group: { _id: null, total: { $sum: '$amount' } } },
+      ]),
+      Expense.aggregate([
+        { $match: { date: { $gte: startOfWeek, $lte: endOfDay } } },
+        { $group: { _id: null, total: { $sum: '$amount' } } },
+      ]),
+      Expense.aggregate([
+        { $match: { date: { $gte: startOfMonth, $lte: endOfDay } } },
+        { $group: { _id: null, total: { $sum: '$amount' } } },
+      ]),
+      Expense.aggregate([
+        { $group: { _id: null, total: { $sum: '$amount' } } },
+      ]),
+      Expense.aggregate([
+        { $match: { date: { $gte: startOfMonth, $lte: endOfDay } } },
+        { $group: { _id: '$category', total: { $sum: '$amount' }, count: { $sum: 1 } } },
+        { $sort: { total: -1 } },
+      ]),
     ]);
 
     const todayRevenue = todayOrders[0]?.totalRevenue || 0;
@@ -163,6 +200,11 @@ class ReportService {
     const monthOrderCount = monthOrders[0]?.count || 0;
     const overallRevenue = overallOrders[0]?.totalRevenue || 0;
     const overallOrderCount = overallOrders[0]?.count || 0;
+
+    const todayExpenseTotal = todayExpenses[0]?.total || 0;
+    const weekExpenseTotal = weekExpenses[0]?.total || 0;
+    const monthExpenseTotal = monthExpenses[0]?.total || 0;
+    const overallExpenseTotal = overallExpenses[0]?.total || 0;
 
     const averageBillValue = overallOrderCount > 0 ? Math.round(overallRevenue / overallOrderCount) : 0;
 
@@ -234,21 +276,21 @@ class ReportService {
     return {
       todayRevenue,
       todayOrderCount,
-      todayExpenseTotal: 0.0,
-      netProfitToday: todayRevenue,
+      todayExpenseTotal,
+      netProfitToday: todayRevenue - todayExpenseTotal,
       yesterdayRevenue,
       weekRevenue,
       weekOrderCount,
-      weekExpenseTotal: 0.0,
-      weeklyProfit: weekRevenue,
+      weekExpenseTotal,
+      weeklyProfit: weekRevenue - weekExpenseTotal,
       monthRevenue,
       monthOrderCount,
-      monthExpenseTotal: 0.0,
-      monthlyProfit: monthRevenue,
+      monthExpenseTotal,
+      monthlyProfit: monthRevenue - monthExpenseTotal,
       overallRevenue,
       overallOrderCount,
-      overallExpenseTotal: 0.0,
-      overallProfit: overallRevenue,
+      overallExpenseTotal,
+      overallProfit: overallRevenue - overallExpenseTotal,
       averageBillValue,
       peakSellingHour,
       topSellingItems: itemPerformance.slice(0, 5),
@@ -262,7 +304,7 @@ class ReportService {
         rewardsRedeemed,
       },
       paymentAnalytics,
-      expenseBreakdown: [],
+      expenseBreakdown: expBreakdownAgg,
       hourlyRevenueToday,
       recentDailyRevenue,
       monthlyWeeklyRevenue: [],
@@ -271,18 +313,28 @@ class ReportService {
 
   async getFilteredAnalytics(query = {}) {
     const tz = process.env.TZ || 'Asia/Kolkata';
-    const { start, end, prevStart, prevEnd, period } = this._resolveDateRange(query);
+    const { start, end, prevStart, prevEnd, period, refY, refM } = this._resolveDateRange(query);
 
     const validOrderMatch = { orderStatus: { $ne: 'refunded' }, createdAt: { $gte: start, $lte: end } };
     const prevOrderMatch = { orderStatus: { $ne: 'refunded' }, createdAt: { $gte: prevStart, $lte: prevEnd } };
+    const validExpenseMatch = { date: { $gte: start, $lte: end } };
+    const prevExpenseMatch = { date: { $gte: prevStart, $lte: prevEnd } };
 
     const spanDays = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (24 * 3600 * 1000)));
     const useMonthlyBuckets = period === 'yearly' || period === 'allTime' || spanDays > 45;
     const trendFormat = useMonthlyBuckets ? '%Y-%m' : '%Y-%m-%d';
+    const activeMonthKey = `${refY}-${String(refM).padStart(2, '0')}`;
 
     const [
       currOrdersAgg,
       prevOrdersAgg,
+      currExpensesAgg,
+      prevExpensesAgg,
+      expenseBreakdownAgg,
+      expenseTrendAgg,
+      recentExpenses,
+      monthlyBudgetDoc,
+      settingsDoc,
       paymentAgg,
       topItemsAgg,
       recentOrders,
@@ -293,7 +345,8 @@ class ReportService {
       mostFreqAgg,
       hourlyAgg,
       trendAgg,
-      availableMonthsAgg,
+      availableOrderMonthsAgg,
+      availableExpenseMonthsAgg,
     ] = await Promise.all([
       Order.aggregate([
         { $match: validOrderMatch },
@@ -322,6 +375,35 @@ class ReportService {
             { $match: prevOrderMatch },
             { $group: { _id: null, totalRevenue: { $sum: '$grandTotal' }, count: { $sum: 1 } } },
           ]),
+      Expense.aggregate([
+        { $match: validExpenseMatch },
+        { $group: { _id: null, totalExpenses: { $sum: '$amount' }, count: { $sum: 1 } } },
+      ]),
+      period === 'allTime'
+        ? Promise.resolve([])
+        : Expense.aggregate([
+            { $match: prevExpenseMatch },
+            { $group: { _id: null, totalExpenses: { $sum: '$amount' }, count: { $sum: 1 } } },
+          ]),
+      Expense.aggregate([
+        { $match: validExpenseMatch },
+        { $group: { _id: '$category', total: { $sum: '$amount' }, count: { $sum: 1 } } },
+        { $sort: { total: -1 } },
+      ]),
+      Expense.aggregate([
+        { $match: validExpenseMatch },
+        {
+          $group: {
+            _id: { $dateToString: { format: trendFormat, date: '$date', timezone: tz } },
+            expenses: { $sum: '$amount' },
+            count: { $sum: 1 },
+          },
+        },
+        { $sort: { _id: 1 } },
+      ]),
+      Expense.find(validExpenseMatch).sort({ date: -1, createdAt: -1 }).limit(100).lean(),
+      MonthlyBudget.findOne({ month: activeMonthKey }).lean(),
+      BusinessSettings.findOne().select('monthlyExpenseBudget').lean(),
       Order.aggregate([
         { $match: validOrderMatch },
         { $group: { _id: '$paymentMethod', total: { $sum: '$grandTotal' }, count: { $sum: 1 } } },
@@ -370,6 +452,14 @@ class ReportService {
         },
         { $sort: { _id: 1 } },
       ]),
+      Expense.aggregate([
+        {
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m', date: '$date', timezone: tz } },
+          },
+        },
+        { $sort: { _id: 1 } },
+      ]),
     ]);
 
     const revenue = currOrdersAgg[0]?.totalRevenue || 0;
@@ -380,15 +470,30 @@ class ReportService {
     const prevRevenue = prevOrdersAgg[0]?.totalRevenue || 0;
     const prevOrdersCount = prevOrdersAgg[0]?.count || 0;
 
+    const expensesTotal = currExpensesAgg[0]?.totalExpenses || 0;
+    const expensesCount = currExpensesAgg[0]?.count || 0;
+    const prevExpenses = prevExpensesAgg[0]?.totalExpenses || 0;
+
+    const netProfit = revenue - expensesTotal;
+    const profitMargin = revenue > 0 ? parseFloat(((netProfit / revenue) * 100).toFixed(1)) : 0;
+    const monthlyBudget = monthlyBudgetDoc?.budgetAmount ?? settingsDoc?.monthlyExpenseBudget ?? 0;
+
     const aov = ordersCount > 0 ? Math.round(revenue / ordersCount) : 0;
     const revenueGrowth =
       prevRevenue > 0 ? parseFloat((((revenue - prevRevenue) / prevRevenue) * 100).toFixed(1)) : 0;
     const ordersGrowth =
       prevOrdersCount > 0 ? parseFloat((((ordersCount - prevOrdersCount) / prevOrdersCount) * 100).toFixed(1)) : 0;
+    const expensesGrowth =
+      prevExpenses > 0 ? parseFloat((((expensesTotal - prevExpenses) / prevExpenses) * 100).toFixed(1)) : 0;
     const returningPercent =
       totalCustCount > 0 ? Math.round((returningCustCount / totalCustCount) * 100) : 0;
     const avgDailyRevenue = spanDays > 0 ? Math.round(revenue / spanDays) : revenue;
-    const availableMonths = availableMonthsAgg.map((m) => m._id).filter(Boolean);
+
+    const monthSet = new Set([
+      ...availableOrderMonthsAgg.map((m) => m._id).filter(Boolean),
+      ...availableExpenseMonthsAgg.map((m) => m._id).filter(Boolean),
+    ]);
+    const availableMonths = Array.from(monthSet).sort();
 
     const hourlyData = Array.from({ length: 24 }, (_, h) => {
       const ampm = h >= 12 ? 'PM' : 'AM';
@@ -403,13 +508,13 @@ class ReportService {
       }
     });
 
-    // Build chart series cleanly without N+1 roundtrips
     const trendMap = new Map(trendAgg.map((t) => [t._id, t]));
+    const expTrendMap = new Map(expenseTrendAgg.map((e) => [e._id, e]));
     const dailyTrend = [];
 
     if (spanDays === 1 && period !== 'allTime') {
-      // Single-day hourly buckets matching the mobile app's 4-hour blocks
       const slotLabels = ['12-4 AM', '4-8 AM', '8-12 PM', '12-4 PM', '4-8 PM', '8-12 AM'];
+      const slotExpenseAvg = expensesTotal > 0 ? Math.round((expensesTotal / 6) * 100) / 100 : 0;
       for (let b = 0; b < 6; b++) {
         let rev = 0;
         let cnt = 0;
@@ -422,21 +527,31 @@ class ReportService {
           label: slotLabels[b],
           revenue: rev,
           orders: cnt,
-          profit: rev,
+          expenses: b === 0 ? expensesTotal : 0,
+          profit: rev - (b === 0 ? slotExpenseAvg : 0),
         });
       }
     } else if (useMonthlyBuckets) {
-      const sorted = trendAgg.slice(-12);
-      for (const row of sorted) {
-        const [yy, mm] = row._id.split('-').map(Number);
+      const allBucketKeys = Array.from(
+        new Set([...trendMap.keys(), ...expTrendMap.keys()])
+      )
+        .sort()
+        .slice(-12);
+      for (const bucketKey of allBucketKeys) {
+        const ordRow = trendMap.get(bucketKey);
+        const expRow = expTrendMap.get(bucketKey);
+        const [yy, mm] = bucketKey.split('-').map(Number);
         const dt = new Date(Date.UTC(yy, mm - 1, 1));
         const label = dt.toLocaleDateString('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+        const rev = ordRow?.revenue || 0;
+        const exp = expRow?.expenses || 0;
         dailyTrend.push({
-          date: row._id,
+          date: bucketKey,
           label,
-          revenue: row.revenue || 0,
-          orders: row.orders || 0,
-          profit: row.revenue || 0,
+          revenue: rev,
+          orders: ordRow?.orders || 0,
+          expenses: exp,
+          profit: rev - exp,
         });
       }
     } else {
@@ -445,17 +560,21 @@ class ReportService {
       while (cursor <= endCursor) {
         const key = cursor.toISOString().slice(0, 10);
         const found = trendMap.get(key);
+        const foundExp = expTrendMap.get(key);
         const label = cursor.toLocaleDateString('en-IN', {
           month: 'short',
           day: 'numeric',
           timeZone: 'UTC',
         });
+        const rev = found?.revenue || 0;
+        const exp = foundExp?.expenses || 0;
         dailyTrend.push({
           date: key,
           label,
-          revenue: found?.revenue || 0,
+          revenue: rev,
           orders: found?.orders || 0,
-          profit: found?.revenue || 0,
+          expenses: exp,
+          profit: rev - exp,
         });
         cursor.setUTCDate(cursor.getUTCDate() + 1);
       }
@@ -467,6 +586,12 @@ class ReportService {
       paymentBreakdown[method] = (paymentBreakdown[method] || 0) + (p.total || 0);
     });
 
+    const expenseBreakdown = expenseBreakdownAgg.map((e) => ({
+      category: e._id || 'Miscellaneous',
+      total: e.total || 0,
+      count: e.count || 0,
+    }));
+
     return {
       period,
       rangeStart: start.toISOString(),
@@ -475,12 +600,17 @@ class ReportService {
         revenue,
         ordersCount,
         aov,
-        netProfit: revenue,
+        expensesTotal,
+        expensesCount,
+        netProfit,
+        profitMargin,
+        monthlyBudget,
         totalDiscount,
         totalServiceCharge,
         itemsSoldTotal,
         revenueGrowth,
         ordersGrowth,
+        expensesGrowth,
         avgDailyRevenue,
         returningPercent,
         loyaltyMembers: loyaltyMembersCount,
@@ -490,6 +620,7 @@ class ReportService {
       dailyTrend,
       hourlyData: hourlyData.filter((h) => h.hourNum >= 8 && h.hourNum <= 23),
       paymentBreakdown,
+      expenseBreakdown,
       topSellingItems: topItemsAgg.map((i) => ({
         name: i._id,
         qtySold: i.qtySold,
@@ -509,6 +640,7 @@ class ReportService {
           : null,
       },
       recentOrders,
+      recentExpenses,
     };
   }
 
@@ -517,6 +649,7 @@ class ReportService {
       period = 'allTime',
       startDate,
       endDate,
+      refDate,
       search = '',
       paymentMethod = 'ALL',
       page = 1,
@@ -525,7 +658,7 @@ class ReportService {
 
     const filter = {};
     if (period !== 'allTime' || (startDate && endDate)) {
-      const { start, end } = this._resolveDateRange({ period, startDate, endDate });
+      const { start, end } = this._resolveDateRange({ period, startDate, endDate, refDate });
       filter.createdAt = { $gte: start, $lte: end };
     }
     if (paymentMethod && paymentMethod.toUpperCase() !== 'ALL') {
@@ -574,6 +707,87 @@ class ReportService {
     }
 
     return { deletedId: id };
+  }
+
+  async getExpensesList(query = {}) {
+    const {
+      period = 'allTime',
+      startDate,
+      endDate,
+      refDate,
+      category = 'ALL',
+      search = '',
+      page = 1,
+      limit = 50,
+    } = query;
+
+    const filter = {};
+    if (period !== 'allTime' || (startDate && endDate)) {
+      const { start, end } = this._resolveDateRange({ period, startDate, endDate, refDate });
+      filter.date = { $gte: start, $lte: end };
+    }
+    if (category && category !== 'ALL') {
+      filter.category = category;
+    }
+    if (search && search.trim()) {
+      const regex = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [
+        { title: regex },
+        { category: regex },
+        { notes: regex },
+      ];
+    }
+
+    const safePage = Math.max(1, parseInt(page, 10) || 1);
+    const safeLimit = Math.min(200, Math.max(1, parseInt(limit, 10) || 50));
+    const skip = (safePage - 1) * safeLimit;
+
+    const [expenses, total, totalAmountAgg, categories] = await Promise.all([
+      Expense.find(filter).sort({ date: -1, createdAt: -1 }).skip(skip).limit(safeLimit).lean(),
+      Expense.countDocuments(filter),
+      Expense.aggregate([
+        { $match: filter },
+        { $group: { _id: null, totalAmount: { $sum: '$amount' } } },
+      ]),
+      ExpenseCategory.find().sort({ name: 1 }).lean(),
+    ]);
+
+    return {
+      expenses,
+      total,
+      totalAmount: totalAmountAgg[0]?.totalAmount || 0,
+      page: safePage,
+      limit: safeLimit,
+      totalPages: Math.max(1, Math.ceil(total / safeLimit)),
+      categories,
+    };
+  }
+
+  async deleteExpenseById(id) {
+    const expense = await Expense.findByIdAndDelete(id);
+    if (!expense) return null;
+    await recordSyncDeletion('expense', id);
+    return { deletedId: id };
+  }
+
+  async getMenuOverview() {
+    const [categories, items] = await Promise.all([
+      Category.find().sort({ sortOrder: 1, name: 1 }).lean(),
+      MenuItem.find().sort({ sortOrder: 1, name: 1 }).lean(),
+    ]);
+
+    const catMap = new Map(categories.map((c) => [c._id.toString(), c.name]));
+    const enrichedItems = items.map((item) => ({
+      ...item,
+      categoryName: item.category ? (catMap.get(item.category.toString()) || 'Uncategorized') : 'Uncategorized',
+    }));
+
+    return {
+      categories,
+      items: enrichedItems,
+      totalCategories: categories.length,
+      totalItems: items.length,
+    };
   }
 
   async getCustomersList(query = {}) {

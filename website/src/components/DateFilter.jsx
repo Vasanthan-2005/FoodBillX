@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, ChevronDown, ChevronLeft, ChevronRight, Filter, RotateCcw } from 'lucide-react';
+import { Calendar, ChevronDown, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 
 const FILTER_OPTIONS = [
-  { id: 'daily', label: 'Daily' },
+  { id: 'daily', label: 'Today / Daily' },
   { id: 'weekly', label: 'Weekly' },
   { id: 'monthly', label: 'Monthly' },
   { id: 'yearly', label: 'Yearly' },
@@ -93,65 +93,10 @@ export const DateFilter = ({
       : modalYear < now.getFullYear();
 
   return (
-    <div className="max-w-7xl mx-auto px-4 md:px-8 mb-6 space-y-3 no-print">
-      <div className="cyber-card p-3 rounded-2xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        {/* Left/Center Date Slicer (< November 2026 >) */}
-        <div className="flex items-center justify-between gap-2 bg-white/[0.03] border border-white/10 rounded-xl px-1.5 py-1 flex-1 max-w-xl">
-          <button
-            type="button"
-            onClick={() => onStepPeriod(-1)}
-            disabled={isSlicerStatic || !canStepPrev}
-            className="p-2 rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-25 disabled:cursor-not-allowed text-white transition-all"
-            title={canStepPrev ? 'Previous period' : 'No earlier data'}
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={openPeriodPicker}
-            disabled={!canOpenCenterPicker}
-            className={`flex flex-wrap items-center justify-center gap-2 px-3 py-1 rounded-lg text-center transition-colors ${
-              canOpenCenterPicker ? 'hover:bg-white/5 cursor-pointer' : 'cursor-default'
-            }`}
-            title={canOpenCenterPicker ? 'Click to pick period' : periodLabel}
-          >
-            <Calendar className="w-4 h-4 text-[#FF6D00]" />
-            <span className="font-display text-sm md:text-base font-bold text-white tracking-wide">
-              {periodLabel}
-            </span>
-            {canOpenCenterPicker && <ChevronDown className="w-4 h-4 text-slate-400" />}
-          </button>
-
-          <div className="flex items-center gap-1.5">
-            {!isCurrentToday && currentPeriod !== 'allTime' && (
-              <button
-                type="button"
-                onClick={onJumpToday}
-                className="px-2.5 py-1.5 rounded-lg bg-[#FF6D00]/20 hover:bg-[#FF6D00]/30 border border-[#FF6D00]/40 text-[#FF8F00] text-[11px] font-bold flex items-center gap-1 transition-all"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span className="hidden sm:inline">Current</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onStepPeriod(1)}
-              disabled={isSlicerStatic || !canStepNext}
-              className="p-2 rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-25 disabled:cursor-not-allowed text-white transition-all"
-              title={canStepNext ? 'Next period' : 'Already at latest data'}
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Right Timeframe Pills */}
+    <div className="max-w-7xl mx-auto px-4 md:px-8 mb-6 no-print">
+      <div className="app-card p-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        {/* Timeframe Selector Pills */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="hidden xl:flex items-center gap-1.5 pr-2 text-slate-400 text-xs font-medium">
-            <Filter className="w-3.5 h-3.5 text-[#FF6D00]" />
-            <span>View by:</span>
-          </span>
           {FILTER_OPTIONS.map((opt) => {
             const isSelected = currentPeriod === opt.id;
             return (
@@ -165,10 +110,10 @@ export const DateFilter = ({
                     onPeriodChange(opt.id);
                   }
                 }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
                   isSelected
-                    ? 'bg-gradient-to-r from-[#FF6D00] to-[#FF9100] text-white shadow-glow'
-                    : 'bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10'
+                    ? 'bg-slate-900 text-white dark:bg-orange-600 dark:text-white'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300'
                 }`}
               >
                 {opt.label}
@@ -176,12 +121,65 @@ export const DateFilter = ({
             );
           })}
         </div>
+
+        {/* Date Slicer (< Month Year >) */}
+        <div className="flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-1.5 py-1 min-w-[270px]">
+          <button
+            type="button"
+            onClick={() => onStepPeriod(-1)}
+            disabled={isSlicerStatic || !canStepPrev}
+            className="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed text-slate-700 dark:text-slate-200 transition-colors"
+            title={canStepPrev ? 'Previous period' : 'No earlier data'}
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={openPeriodPicker}
+            disabled={!canOpenCenterPicker}
+            className={`flex items-center justify-center gap-2 px-3 py-1 rounded-lg text-center transition-colors ${
+              canOpenCenterPicker
+                ? 'hover:bg-white dark:hover:bg-slate-700 cursor-pointer'
+                : 'cursor-default'
+            }`}
+            title={canOpenCenterPicker ? 'Click to pick period' : periodLabel}
+          >
+            <Calendar className="w-4 h-4 text-orange-600 dark:text-orange-400 shrink-0" />
+            <span className="font-display text-sm font-bold text-slate-900 dark:text-white">
+              {periodLabel}
+            </span>
+            {canOpenCenterPicker && <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />}
+          </button>
+
+          <div className="flex items-center gap-1">
+            {!isCurrentToday && currentPeriod !== 'allTime' && (
+              <button
+                type="button"
+                onClick={onJumpToday}
+                className="px-2 py-1 rounded-lg bg-orange-100 hover:bg-orange-200 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300 text-[11px] font-semibold flex items-center gap-1 transition-colors"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span className="hidden sm:inline">Today</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onStepPeriod(1)}
+              disabled={isSlicerStatic || !canStepNext}
+              className="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed text-slate-700 dark:text-slate-200 transition-colors"
+              title={canStepNext ? 'Next period' : 'Already at latest period'}
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* Month / Year Picker Modal (Dimmed empty months) */}
+      {/* Month / Year Picker Modal */}
       {showMonthModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          <div className="cyber-card w-full max-w-sm p-6 rounded-3xl border border-white/15 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="app-card w-full max-w-sm p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
               <button
                 type="button"
@@ -194,11 +192,13 @@ export const DateFilter = ({
                     setModalYear((y) => y - 1);
                   }
                 }}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 disabled:opacity-25 text-white"
+                className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-30 text-slate-800 dark:text-white"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="font-display text-lg font-extrabold text-white">{modalYear}</span>
+              <span className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+                {modalYear}
+              </span>
               <button
                 type="button"
                 disabled={!canNextModalYear}
@@ -210,7 +210,7 @@ export const DateFilter = ({
                     setModalYear((y) => y + 1);
                   }
                 }}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 disabled:opacity-25 text-white"
+                className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-30 text-slate-800 dark:text-white"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -228,10 +228,10 @@ export const DateFilter = ({
                         onSelectDate?.(new Date(yr, 0, 1));
                         setShowMonthModal(false);
                       }}
-                      className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all ${
+                      className={`px-4 py-2 rounded-xl text-xs font-bold border transition-colors ${
                         isSel
-                          ? 'bg-[#FF6D00] text-white border-[#FF6D00]'
-                          : 'bg-white/5 hover:bg-white/10 text-white border-white/15'
+                          ? 'bg-orange-600 text-white border-orange-600'
+                          : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200 dark:bg-slate-800 dark:text-white dark:border-slate-700'
                       }`}
                     >
                       {yr}
@@ -266,12 +266,12 @@ export const DateFilter = ({
                         onSelectDate?.(new Date(modalYear, idx, 1));
                         setShowMonthModal(false);
                       }}
-                      className={`py-2.5 rounded-xl text-xs font-bold border transition-all ${
+                      className={`py-2.5 rounded-xl text-xs font-semibold border transition-colors ${
                         isSel
-                          ? 'bg-gradient-to-r from-[#FF6D00] to-[#FF9100] text-white border-[#FF6D00] shadow-glow'
+                          ? 'bg-orange-600 text-white border-orange-600'
                           : disabled
-                          ? 'bg-transparent text-slate-600 border-white/5 opacity-40 cursor-not-allowed'
-                          : 'bg-white/5 hover:bg-[#FF6D00]/20 text-slate-100 border-white/15'
+                          ? 'bg-slate-50 dark:bg-slate-900 text-slate-300 dark:text-slate-600 border-slate-100 dark:border-slate-800 cursor-not-allowed'
+                          : 'bg-white hover:bg-orange-50 text-slate-800 border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-100 dark:border-slate-700'
                       }`}
                     >
                       {label}
@@ -281,12 +281,12 @@ export const DateFilter = ({
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-4 mt-4 border-t border-white/10">
-              <span className="text-[11px] text-slate-400">Months without orders are dimmed</span>
+            <div className="flex items-center justify-between pt-4 mt-4 border-t border-slate-100 dark:border-slate-800">
+              <span className="text-[11px] text-slate-500">Months without records are disabled</span>
               <button
                 type="button"
                 onClick={() => setShowMonthModal(false)}
-                className="px-3 py-1.5 text-xs font-bold text-slate-300 hover:text-white"
+                className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
               >
                 Close
               </button>
@@ -297,17 +297,17 @@ export const DateFilter = ({
 
       {/* Dual From/To Custom Date Modal */}
       {showCustomModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          <div className="cyber-card w-full max-w-md p-6 rounded-3xl border border-white/15 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="app-card w-full max-w-md p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-display font-bold text-white flex items-center gap-2">
-                <Calendar className="w-5 h-5 text-[#FF6D00]" />
-                <span>Pick Custom Date Range</span>
+              <h3 className="text-base font-display font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Calendar className="w-5 h-5 text-orange-600" />
+                <span>Select Custom Date Range</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setShowCustomModal(false)}
-                className="text-slate-400 hover:text-white text-sm"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-white text-sm font-bold"
               >
                 ✕
               </button>
@@ -317,21 +317,21 @@ export const DateFilter = ({
               <button
                 type="button"
                 onClick={() => applyQuickPreset(6)}
-                className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-slate-300"
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200"
               >
                 Last 7 Days
               </button>
               <button
                 type="button"
                 onClick={() => applyQuickPreset(29)}
-                className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-slate-300"
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200"
               >
                 Last 30 Days
               </button>
               <button
                 type="button"
                 onClick={() => applyQuickPreset('thisMonth')}
-                className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-slate-300"
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200"
               >
                 This Month
               </button>
@@ -340,7 +340,7 @@ export const DateFilter = ({
             <form onSubmit={handleCustomSubmit} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-1">
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
                     From Date
                   </label>
                   <input
@@ -348,12 +348,12 @@ export const DateFilter = ({
                     value={startDate}
                     max={now.toLocaleDateString('en-CA')}
                     onChange={(e) => setStartDate(e.target.value)}
-                    className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6D00] [color-scheme:dark]"
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-orange-500"
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-1">
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
                     To Date
                   </label>
                   <input
@@ -362,7 +362,7 @@ export const DateFilter = ({
                     min={startDate || undefined}
                     max={now.toLocaleDateString('en-CA')}
                     onChange={(e) => setEndDate(e.target.value)}
-                    className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6D00] [color-scheme:dark]"
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-orange-500"
                     required
                   />
                 </div>
@@ -372,13 +372,13 @@ export const DateFilter = ({
                 <button
                   type="button"
                   onClick={() => setShowCustomModal(false)}
-                  className="px-4 py-2 text-xs font-bold text-slate-400 hover:text-white"
+                  className="px-4 py-2 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#FF6D00] to-[#FF9100] rounded-xl shadow-glow"
+                  className="px-5 py-2 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-xl shadow-sm"
                 >
                   Apply Dates
                 </button>

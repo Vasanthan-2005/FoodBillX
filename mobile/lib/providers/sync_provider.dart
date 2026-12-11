@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/network/connectivity_service.dart';
+import '../core/services/background_sync_service.dart';
 import '../core/services/sync_manager.dart';
 import '../core/storage/local_database.dart';
 import 'customer_provider.dart';
@@ -62,12 +63,15 @@ class SyncNotifier extends StateNotifier<SyncState> {
   final ConnectivityService _connectivity;
   final Ref _ref;
   StreamSubscription<bool>? _connSub;
+  Timer? _debouncePushTimer;
+  Timer? _periodicRetryTimer;
 
   SyncNotifier(this._syncManager, this._connectivity, this._ref)
       : super(const SyncState()) {
     refreshStatus().then((_) {
       autoSyncIfOnline();
     });
+
     _connSub = _connectivity.onConnectivityChanged.listen((isOnline) async {
       state = state.copyWith(isOffline: !isOnline);
       if (isOnline) {
@@ -76,6 +80,30 @@ class SyncNotifier extends StateNotifier<SyncState> {
           uploadToCloud(pushOnly: true);
         }
       }
+    });
+
+    // Periodically retry queued offline records in the background whenever online.
+    _periodicRetryTimer = Timer.periodic(const Duration(seconds: 45), (_) async {
+      if (state.isSyncing) return;
+      final pending = await LocalDatabase.instance.getPendingChangesCount();
+      if (pending > 0) {
+        await autoSyncIfOnline();
+      }
+    });
+  }
+
+  /// Non-blocking trigger called right after any offline SQLite mutation (bills, expenses,
+  /// customers, menu items, categories, budgets, settings). Updates local pending count right
+  /// away and pushes to the cloud asynchronously if online (or schedules Android background retry).
+  Future<void> scheduleBackgroundPush({bool immediate = false}) async {
+    _debouncePushTimer?.cancel();
+    if (immediate) {
+      unawaited(autoSyncIfOnline());
+      return;
+    }
+    await refreshStatus();
+    _debouncePushTimer = Timer(const Duration(milliseconds: 500), () {
+      unawaited(autoSyncIfOnline());
     });
   }
 
@@ -89,10 +117,17 @@ class SyncNotifier extends StateNotifier<SyncState> {
         isOffline: !isOnline,
         pendingCount: pendingCount,
       );
-      if (state.isSyncing || !isOnline) return;
+      if (pendingCount == 0) return;
 
-      if (pendingCount > 0) {
-        await uploadToCloud(pushOnly: true);
+      if (!isOnline) {
+        await BackgroundSyncService.scheduleOnlinePendingSyncTask();
+        return;
+      }
+
+      if (state.isSyncing) return;
+      final res = await uploadToCloud(pushOnly: true);
+      if (!res.success) {
+        await BackgroundSyncService.scheduleOnlinePendingSyncTask();
       }
     } catch (_) {}
   }
@@ -167,6 +202,8 @@ class SyncNotifier extends StateNotifier<SyncState> {
   @override
   void dispose() {
     _connSub?.cancel();
+    _debouncePushTimer?.cancel();
+    _periodicRetryTimer?.cancel();
     super.dispose();
   }
 }

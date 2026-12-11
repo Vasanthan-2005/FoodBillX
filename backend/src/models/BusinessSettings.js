@@ -74,6 +74,11 @@ const businessSettingsSchema = new mongoose.Schema(
       default: 'Free Drink',
       trim: true,
     },
+    monthlyExpenseBudget: {
+      type: Number,
+      default: 0.0,
+      min: 0,
+    },
   },
   {
     timestamps: true,

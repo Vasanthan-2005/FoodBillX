@@ -1,19 +1,19 @@
 import React from 'react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, CartesianGrid } from 'recharts';
-import { Clock, Zap } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import { formatCurrency, formatNumber } from '../utils/formatters';
 
 const CustomTooltip = ({ active, payload }) => {
   if (active && payload && payload.length) {
     const data = payload[0].payload;
     return (
-      <div className="cyber-panel p-3 rounded-xl border border-amber-500/40 shadow-xl text-xs space-y-1.5">
-        <p className="font-bold text-amber-400 border-b border-white/10 pb-1">{data.hour}</p>
-        <div className="flex items-center justify-between gap-4 text-white font-semibold tabular-nums">
+      <div className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-lg text-xs space-y-1">
+        <p className="font-bold text-slate-900 dark:text-white">{data.hour}</p>
+        <div className="flex items-center justify-between gap-4 text-slate-600 dark:text-slate-300 tabular-nums">
           <span>Orders:</span>
-          <span>{formatNumber(data.count)}</span>
+          <span className="font-bold text-slate-900 dark:text-white">{formatNumber(data.count)}</span>
         </div>
-        <div className="flex items-center justify-between gap-4 text-emerald-400 font-semibold tabular-nums">
+        <div className="flex items-center justify-between gap-4 text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">
           <span>Sales:</span>
           <span>{formatCurrency(data.revenue)}</span>
         </div>
@@ -30,49 +30,42 @@ export const PeakHoursChart = ({ hourlyData = [] }) => {
   );
 
   return (
-    <div className="cyber-card cyber-card-hover p-6 rounded-3xl h-full flex flex-col">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
+    <div className="app-card p-6 h-full flex flex-col">
+      <div className="flex items-start justify-between gap-2 mb-4">
         <div>
           <div className="flex items-center gap-2">
-            <Clock className="w-5 h-5 text-amber-400" />
-            <h3 className="font-display text-lg font-bold text-white tracking-tight">
-              Busiest Hours of the Day
+            <Clock className="w-5 h-5 text-amber-600" />
+            <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+              Busiest Hours
             </h3>
           </div>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Helps plan kitchen prep and staff shifts for rush hours
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Orders distributed across store hours
           </p>
         </div>
         {peak.count > 0 && (
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-300 shrink-0 tabular-nums">
-            <Zap className="w-3.5 h-3.5 fill-current" />
-            <span className="text-xs font-bold">
-              Rush: {peak.hour} ({formatNumber(peak.count)})
-            </span>
-          </div>
+          <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800 text-[11px] font-bold tabular-nums shrink-0">
+            Peak: {peak.hour} ({formatNumber(peak.count)})
+          </span>
         )}
       </div>
 
-      <div className="h-72 w-full mt-auto">
+      <div className="h-64 w-full mt-auto">
         {hourlyData.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-slate-500 text-sm">
-            No hourly sales data recorded for selected timeframe
+          <div className="h-full flex items-center justify-center text-slate-400 text-sm">
+            No hourly order data in this period
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={hourlyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-              <CartesianGrid
-                strokeDasharray="3 3"
-                stroke="rgba(255, 255, 255, 0.05)"
-                vertical={false}
-              />
+            <BarChart data={hourlyData} margin={{ top: 10, right: 6, left: -24, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.16)" vertical={false} />
               <XAxis
                 dataKey="hour"
                 stroke="#64748B"
                 fontSize={10}
                 tickLine={false}
                 axisLine={false}
-                interval={1}
+                interval={2}
               />
               <YAxis
                 stroke="#64748B"
@@ -82,12 +75,12 @@ export const PeakHoursChart = ({ hourlyData = [] }) => {
                 allowDecimals={false}
               />
               <Tooltip content={<CustomTooltip />} />
-              <Bar dataKey="count" radius={[6, 6, 0, 0]}>
+              <Bar dataKey="count" radius={[5, 5, 0, 0]}>
                 {hourlyData.map((entry) => (
                   <Cell
                     key={entry.hour}
-                    fill={entry.hour === peak.hour ? '#FFB300' : '#22D3EE'}
-                    opacity={entry.count > 0 ? 0.92 : 0.22}
+                    fill={entry.hour === peak.hour ? '#ea580c' : '#38bdf8'}
+                    opacity={entry.count > 0 ? 0.9 : 0.25}
                   />
                 ))}
               </Bar>
