@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/storage/local_database.dart';
 import '../models/expense_category_model.dart';
@@ -132,6 +133,7 @@ class ExpenseNotifier extends StateNotifier<ExpenseState> {
       final monthKey = LocalDatabase.formatMonthKey(now);
       await _expenseRepo.setMonthlyBudget(monthKey, amount);
       state = state.copyWith(monthlyBudget: amount);
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (_) {
       return false;
@@ -143,7 +145,7 @@ class ExpenseNotifier extends StateNotifier<ExpenseState> {
       await _expenseRepo.create(data);
       await loadAll(forceSpinner: false);
       _ref.read(dashboardProvider.notifier).refresh();
-      _ref.read(syncProvider.notifier).autoSyncIfOnline();
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (_) {
       return false;
@@ -155,7 +157,7 @@ class ExpenseNotifier extends StateNotifier<ExpenseState> {
       await _expenseRepo.update(id, data);
       await loadAll(forceSpinner: false);
       _ref.read(dashboardProvider.notifier).refresh();
-      _ref.read(syncProvider.notifier).autoSyncIfOnline();
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (_) {
       return false;
@@ -167,7 +169,7 @@ class ExpenseNotifier extends StateNotifier<ExpenseState> {
       await _expenseRepo.delete(id);
       await loadAll(forceSpinner: false);
       _ref.read(dashboardProvider.notifier).refresh();
-      _ref.read(syncProvider.notifier).autoSyncIfOnline();
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (_) {
       return false;
@@ -178,6 +180,7 @@ class ExpenseNotifier extends StateNotifier<ExpenseState> {
     try {
       await _catRepo.create(name, icon);
       await loadAll(forceSpinner: false);
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (_) {
       return false;
@@ -188,6 +191,7 @@ class ExpenseNotifier extends StateNotifier<ExpenseState> {
     try {
       await _catRepo.delete(id);
       await loadAll(forceSpinner: false);
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (_) {
       return false;

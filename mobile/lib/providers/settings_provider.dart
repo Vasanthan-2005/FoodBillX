@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/business_settings_model.dart';
 import '../repositories/settings_repository.dart';
@@ -53,7 +54,7 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
     try {
       final updated = await _repo.upsert(updateData);
       state = state.copyWith(settings: updated, isLoading: false);
-      _ref.read(syncProvider.notifier).refreshStatus();
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (_) {
       state = state.copyWith(isLoading: false);

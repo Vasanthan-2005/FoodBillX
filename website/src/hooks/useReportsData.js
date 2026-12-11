@@ -47,6 +47,8 @@ export const useReportsData = (filterParams) => {
     socket.on('data_updated', () => {
       queryClient.invalidateQueries({ queryKey: ['analytics'] });
       queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['expenses'] });
+      queryClient.invalidateQueries({ queryKey: ['menu'] });
       queryClient.invalidateQueries({ queryKey: ['customers'] });
       queryClient.invalidateQueries({ queryKey: ['syncStatus'] });
     });
@@ -60,6 +62,8 @@ export const useReportsData = (filterParams) => {
     analyticsQuery.refetch();
     syncStatusQuery.refetch();
     queryClient.invalidateQueries({ queryKey: ['orders'] });
+    queryClient.invalidateQueries({ queryKey: ['expenses'] });
+    queryClient.invalidateQueries({ queryKey: ['menu'] });
     queryClient.invalidateQueries({ queryKey: ['customers'] });
   };
 

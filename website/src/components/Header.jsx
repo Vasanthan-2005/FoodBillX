@@ -1,212 +1,147 @@
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import React from 'react';
 import {
   Utensils,
   RefreshCw,
-  Clock,
-  Download,
   Cloud,
-  CheckCircle2,
-  BarChart3,
+  LayoutDashboard,
   Receipt,
+  Wallet,
+  UtensilsCrossed,
   Users,
-  FolderArchive,
-  Radio,
+  Download,
+  Sun,
+  Moon,
 } from 'lucide-react';
-import { reportsService } from '../services/reportsService';
-import { formatNumber } from '../utils/formatters';
+import { formatDate, formatNumber } from '../utils/formatters';
 
 const NAV_TABS = [
-  { id: 'reports', label: 'Dashboard', icon: BarChart3 },
-  { id: 'orders', label: 'Orders', icon: Receipt },
-  { id: 'customers', label: 'Customers', icon: Users },
-  { id: 'export', label: 'Export & Backup', icon: FolderArchive },
+  { id: 'reports', label: 'Overview', icon: LayoutDashboard },
+  { id: 'orders', label: 'Orders', icon: Receipt, countKey: 'orders' },
+  { id: 'expenses', label: 'Expenses', icon: Wallet, countKey: 'expenses' },
+  { id: 'menu', label: 'Menu', icon: UtensilsCrossed, countKey: 'menuItems' },
+  { id: 'customers', label: 'Customers', icon: Users, countKey: 'customers' },
+  { id: 'export', label: 'Reports & Backup', icon: Download },
 ];
 
 export const Header = ({
   settings,
   syncStatus,
-  lastUpdated,
   isFetching,
   socketConnected,
   onRefresh,
   activeTab,
   onTabChange,
+  isDark,
+  onToggleTheme,
 }) => {
-  const [isExporting, setIsExporting] = useState(false);
-  const [exportMessage, setExportMessage] = useState(null);
-
   const shopName = settings?.businessName || 'HMB Bills';
-
-  const handleExportBackup = async () => {
-    try {
-      setIsExporting(true);
-      setExportMessage(null);
-      const data = await reportsService.exportMongoDBBackup();
-      const total = data?.summary?.totalRecords ?? 'all';
-      setExportMessage(`Downloaded full cloud backup (${formatNumber(total)} records).`);
-      setTimeout(() => setExportMessage(null), 5000);
-    } catch (err) {
-      setExportMessage(`Backup failed: ${err.message}`);
-      setTimeout(() => setExportMessage(null), 5000);
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
-  const formatLastSync = (isoString) => {
-    if (!isoString) return 'Waiting for sync';
-    const date = new Date(isoString);
-    if (Number.isNaN(date.getTime())) return 'Recently';
-    return date.toLocaleString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    });
-  };
-
-  const dbConnected = (syncStatus?.databaseStatus || 'Connected').toLowerCase() === 'connected';
   const totalCloudRecords = syncStatus?.totalRecords ?? 0;
+  const counts = syncStatus?.counts || {};
   const lastSynced = syncStatus?.lastSyncedAt;
 
   return (
-    <header className="sticky top-0 z-40 cyber-panel border-b border-white/10 px-4 md:px-8 py-3 mb-6 shadow-glass no-print">
+    <header className="sticky top-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 md:px-8 py-3 mb-6 no-print">
       <div className="max-w-7xl mx-auto flex flex-col gap-3">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          {/* Brand Crest & Friendly Subtitle */}
-          <div className="flex items-center gap-3.5">
-            <div className="relative">
-              <div className="absolute -inset-1 rounded-2xl border border-[#FF6D00]/40 border-dashed animate-slow-orbit pointer-events-none" />
-              <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-[#FF6D00] via-[#FF8F00] to-[#FFB300] flex items-center justify-center shadow-glow relative">
-                <Utensils className="w-5 h-5 text-white" />
-              </div>
+        {/* Top Brand + Cloud Status + Actions Row */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-orange-600 flex items-center justify-center shadow-sm shrink-0">
+              <Utensils className="w-5 h-5 text-white" />
             </div>
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-xl font-extrabold text-white tracking-tight">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="font-display text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
                   {shopName}
                 </h1>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[10px] font-mono font-bold rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 uppercase tracking-wider">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">
                   <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      dbConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                    className={`w-1.5 h-1.5 rounded-full bg-emerald-500 ${
+                      socketConnected ? 'animate-pulse' : ''
                     }`}
                   />
-                  {socketConnected ? 'Live Cloud' : 'Cloud Connected'}
+                  {socketConnected ? 'Live Sync Active' : 'Cloud Connected'}
                 </span>
               </div>
-              <p className="text-xs text-slate-400 font-medium mt-0.5">
-                Live Restaurant Sales, Orders & Customer Analytics
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {settings?.address
+                  ? `${settings.address}${settings?.phone ? ` • ${settings.phone}` : ''}`
+                  : 'Restaurant Sales, Orders, Expenses & Customer Backup Portal'}
               </p>
             </div>
           </div>
 
-          {/* Clear Status Chips & Actions */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
             <div
-              className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 border ${
-                socketConnected
-                  ? 'border-cyan-500/35 text-cyan-300'
-                  : 'border-white/10 text-slate-400'
-              }`}
-              title="Real-time updates from POS devices"
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs text-slate-600 dark:text-slate-300"
+              title="Last data upload received from your POS app"
             >
-              <Radio className={`w-3.5 h-3.5 ${socketConnected ? 'animate-pulse' : ''}`} />
-              <span className="font-medium">
-                {socketConnected ? 'Auto-Sync Live' : 'Auto-Updating'}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-300">
-              <Cloud className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <Cloud className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400 shrink-0" />
               <span>
-                Last Sync: <strong className="text-white">{formatLastSync(lastSynced)}</strong>
+                {lastSynced ? `Synced ${formatDate(lastSynced)}` : 'Waiting for initial push'}
               </span>
               {totalCloudRecords > 0 && (
-                <span className="ml-1 px-1.5 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300 text-[10px] font-mono font-bold tabular-nums">
-                  {formatNumber(totalCloudRecords)} saved
+                <span className="px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold text-[11px] tabular-nums border border-slate-200 dark:border-slate-600">
+                  {formatNumber(totalCloudRecords)} records
                 </span>
               )}
             </div>
 
-            <div className="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-400 tabular-nums">
-              <Clock className="w-3.5 h-3.5" />
-              <span>
-                {lastUpdated
-                  ? lastUpdated.toLocaleTimeString('en-IN', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      second: '2-digit',
-                    })
-                  : 'now'}
-              </span>
-            </div>
-
             <button
               type="button"
-              onClick={handleExportBackup}
-              disabled={isExporting}
-              className="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 font-bold flex items-center gap-1.5 transition-all disabled:opacity-50"
-              title="Download full cloud data in JSON format"
+              onClick={onToggleTheme}
+              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+              title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             >
-              <Download className={`w-3.5 h-3.5 ${isExporting ? 'animate-bounce' : ''}`} />
-              <span>{isExporting ? 'Saving...' : 'Backup JSON'}</span>
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
             <button
               type="button"
               onClick={onRefresh}
               disabled={isFetching}
-              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#FF6D00] to-[#FF9100] hover:brightness-110 text-white font-bold shadow-glow flex items-center gap-1.5 transition-all disabled:opacity-50"
+              className="px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-colors disabled:opacity-60"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} />
-              <span>{isFetching ? 'Updating...' : 'Refresh'}</span>
+              <span>{isFetching ? 'Refreshing...' : 'Refresh'}</span>
             </button>
           </div>
         </div>
 
-        {/* Navigation Switcher Bar with Animated Sliding Indicator */}
-        <nav className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-white/5">
+        {/* Clean Scrollable Tab Navigation */}
+        <nav className="flex items-center gap-1.5 overflow-x-auto pb-0.5 pt-1 border-t border-slate-100 dark:border-slate-800">
           {NAV_TABS.map((tab) => {
             const Icon = tab.icon;
             const selected = activeTab === tab.id;
+            const badgeCount = tab.countKey ? counts[tab.countKey] : null;
             return (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => onTabChange(tab.id)}
-                className={`relative px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-colors ${
-                  selected ? 'text-white' : 'text-slate-400 hover:text-white'
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 whitespace-nowrap transition-colors ${
+                  selected
+                    ? 'bg-orange-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
-                {selected && (
-                  <motion.div
-                    layoutId="headerTabPill"
-                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-[#FF6D00] to-[#FF9100] shadow-glow"
-                  />
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{tab.label}</span>
+                {typeof badgeCount === 'number' && badgeCount > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                      selected
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    {formatNumber(badgeCount)}
+                  </span>
                 )}
-                {!selected && (
-                  <div className="absolute inset-0 rounded-xl bg-white/[0.03] border border-white/[0.07]" />
-                )}
-                <Icon className="w-3.5 h-3.5 relative z-10" />
-                <span className="relative z-10">{tab.label}</span>
               </button>
             );
           })}
         </nav>
       </div>
-
-      {exportMessage && (
-        <div className="max-w-7xl mx-auto mt-3">
-          <div className="px-4 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-xs font-semibold flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>{exportMessage}</span>
-          </div>
-        </div>
-      )}
     </header>
   );
 };

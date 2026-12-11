@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/category_model.dart';
 import '../models/menu_item_model.dart';
 import '../repositories/category_repository.dart';
 import '../repositories/menu_item_repository.dart';
 import '../core/utils/local_image_storage_service.dart';
+import 'sync_provider.dart';
 
 class MenuState {
   final List<CategoryModel> categories;
@@ -54,9 +56,10 @@ class MenuState {
 class MenuNotifier extends StateNotifier<MenuState> {
   final CategoryRepository _categoryRepo;
   final MenuItemRepository _menuItemRepo;
+  final Ref _ref;
   List<MenuItemModel> _allItems = const [];
 
-  MenuNotifier(this._categoryRepo, this._menuItemRepo)
+  MenuNotifier(this._categoryRepo, this._menuItemRepo, this._ref)
     : super(MenuState.initial()) {
     loadCategoriesAndItems();
   }
@@ -147,6 +150,7 @@ class MenuNotifier extends StateNotifier<MenuState> {
     try {
       await _categoryRepo.create(name, icon);
       await loadCategoriesAndItems(forceSpinner: false);
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (_) {
       return false;
@@ -157,6 +161,7 @@ class MenuNotifier extends StateNotifier<MenuState> {
     try {
       await _categoryRepo.update(id, name, icon);
       await loadCategoriesAndItems(forceSpinner: false);
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (_) {
       return false;
@@ -170,6 +175,7 @@ class MenuNotifier extends StateNotifier<MenuState> {
         state = state.copyWith(clearCategory: true);
       }
       await loadCategoriesAndItems(forceSpinner: false);
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (_) {
       return false;
@@ -181,6 +187,7 @@ class MenuNotifier extends StateNotifier<MenuState> {
     try {
       await _menuItemRepo.create(item);
       await loadMenuItems();
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (_) {
       return false;
@@ -191,6 +198,7 @@ class MenuNotifier extends StateNotifier<MenuState> {
     try {
       await _menuItemRepo.update(item);
       await loadMenuItems();
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (_) {
       return false;
@@ -208,11 +216,11 @@ class MenuNotifier extends StateNotifier<MenuState> {
     _allItems[index] = updatedItem;
     _applyFilters();
 
-    // 2. Perform backend API sync in background
+    // 2. Persist locally & trigger background push if online
     try {
       await _menuItemRepo.toggleAvailability(itemId);
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
     } catch (_) {
-      // Revert if network failed
       _allItems[index] = oldItem;
       _applyFilters();
     }
@@ -226,6 +234,7 @@ class MenuNotifier extends StateNotifier<MenuState> {
       }
       await _menuItemRepo.delete(itemId);
       await loadMenuItems();
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (_) {
       return false;
@@ -236,5 +245,5 @@ class MenuNotifier extends StateNotifier<MenuState> {
 final menuProvider = StateNotifierProvider<MenuNotifier, MenuState>((ref) {
   final categoryRepo = ref.watch(categoryRepositoryProvider);
   final menuItemRepo = ref.watch(menuItemRepositoryProvider);
-  return MenuNotifier(categoryRepo, menuItemRepo);
+  return MenuNotifier(categoryRepo, menuItemRepo, ref);
 });

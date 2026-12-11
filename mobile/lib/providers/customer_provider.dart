@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/customer_model.dart';
 import '../repositories/customer_repository.dart';
@@ -73,7 +74,7 @@ class CustomerNotifier extends StateNotifier<CustomerState> {
     try {
       await _repo.create(data);
       await loadCustomers(forceSpinner: false);
-      _ref.read(syncProvider.notifier).refreshStatus();
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (e) {
       state = state.copyWith(
@@ -96,7 +97,7 @@ class CustomerNotifier extends StateNotifier<CustomerState> {
           'loyaltyCardNumber': loyaltyCardNumber,
       });
       await loadCustomers(forceSpinner: false);
-      _ref.read(syncProvider.notifier).refreshStatus();
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return newCust;
     } catch (e) {
       state = state.copyWith(
@@ -110,7 +111,7 @@ class CustomerNotifier extends StateNotifier<CustomerState> {
     try {
       await _repo.update(id, data);
       await loadCustomers(forceSpinner: false);
-      _ref.read(syncProvider.notifier).refreshStatus();
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (e) {
       state = state.copyWith(
@@ -124,7 +125,7 @@ class CustomerNotifier extends StateNotifier<CustomerState> {
     try {
       await _repo.delete(id);
       await loadCustomers(forceSpinner: false);
-      _ref.read(syncProvider.notifier).refreshStatus();
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (_) {
       return false;
@@ -135,7 +136,7 @@ class CustomerNotifier extends StateNotifier<CustomerState> {
     try {
       await _repo.assignLoyaltyCard(id, cardNumber);
       await loadCustomers(forceSpinner: false);
-      _ref.read(syncProvider.notifier).refreshStatus();
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (e) {
       state = state.copyWith(

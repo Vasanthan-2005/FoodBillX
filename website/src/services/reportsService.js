@@ -21,6 +21,21 @@ export const reportsService = {
     return response.data || response;
   },
 
+  getExpenses: async (params = {}) => {
+    const response = await apiClient.get('/reports/expenses', { params });
+    return response.data || response;
+  },
+
+  deleteExpense: async (expenseId) => {
+    const response = await apiClient.delete(`/reports/expenses/${expenseId}`);
+    return response.data || response;
+  },
+
+  getMenu: async () => {
+    const response = await apiClient.get('/reports/menu');
+    return response.data || response;
+  },
+
   getCustomers: async (params = {}) => {
     const response = await apiClient.get('/reports/customers', { params });
     return response.data || response;

@@ -1,29 +1,35 @@
 import React from 'react';
-import { motion } from 'framer-motion';
 import {
   IndianRupee,
-  ShoppingBag,
-  Receipt,
-  UserCheck,
-  BadgePercent,
-  Sparkles,
-  Award,
-  UtensilsCrossed,
+  Wallet,
   TrendingUp,
   TrendingDown,
+  ShoppingBag,
+  Receipt,
+  Users,
+  ArrowUpRight,
 } from 'lucide-react';
 import { formatCompactCurrency, formatCurrency, formatNumber } from '../utils/formatters';
 
-export const OverviewCards = ({ kpis = {}, customerInsights = {} }) => {
+export const OverviewCards = ({
+  kpis = {},
+  customerInsights = {},
+  onOpenExpenses,
+  onOpenOrders,
+  onOpenCustomers,
+}) => {
   const {
     revenue = 0,
     ordersCount = 0,
     aov = 0,
-    totalDiscount = 0,
-    totalServiceCharge = 0,
+    expensesTotal = 0,
+    expensesCount = 0,
+    netProfit = 0,
+    profitMargin = 0,
     itemsSoldTotal = 0,
     revenueGrowth = 0,
     ordersGrowth = 0,
+    expensesGrowth = 0,
     avgDailyRevenue = 0,
     returningPercent = 0,
     loyaltyMembers = 0,
@@ -31,188 +37,139 @@ export const OverviewCards = ({ kpis = {}, customerInsights = {} }) => {
   } = kpis;
 
   const returningCustomers = customerInsights?.returningCustomers || 0;
+  const isProfitPositive = netProfit >= 0;
 
-  const heroCards = [
+  const cards = [
     {
-      title: 'Total Sales Revenue',
+      title: 'Total Sales',
       value: formatCurrency(revenue),
-      helper: avgDailyRevenue > 0 ? `Avg ${formatCompactCurrency(avgDailyRevenue)} / day` : 'Completed bill total',
+      helper: avgDailyRevenue > 0 ? `Avg ${formatCompactCurrency(avgDailyRevenue)} per day` : 'Gross bill revenue collected',
       icon: IndianRupee,
-      gradient: 'from-[#FF6D00] to-[#FFB300]',
-      glow: 'bg-[#FF6D00]/20',
+      iconBg: 'bg-orange-100 text-orange-600 dark:bg-orange-950/60 dark:text-orange-400',
       trend: revenueGrowth,
-      badgeFallback: 'Gross Sales',
+      trendInvert: false,
+      badge: 'Gross Sales',
+      onClick: onOpenOrders,
     },
     {
-      title: 'Total Orders',
+      title: 'Total Expenses',
+      value: formatCurrency(expensesTotal),
+      helper: `${formatNumber(expensesCount)} expense ${expensesCount === 1 ? 'entry' : 'entries'} recorded`,
+      icon: Wallet,
+      iconBg: 'bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400',
+      trend: expensesGrowth,
+      trendInvert: true,
+      badge: 'Costs',
+      onClick: onOpenExpenses,
+    },
+    {
+      title: 'Net Profit',
+      value: formatCurrency(netProfit),
+      helper: 'Sales minus store expenses',
+      icon: TrendingUp,
+      iconBg: isProfitPositive
+        ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400'
+        : 'bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400',
+      customBadge: `${profitMargin}% margin`,
+      customBadgeClass: isProfitPositive
+        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
+        : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800',
+    },
+    {
+      title: 'Orders Completed',
       value: formatNumber(ordersCount),
-      helper: itemsSoldTotal > 0 ? `${formatNumber(itemsSoldTotal)} dishes ordered` : 'Completed customer bills',
+      helper: itemsSoldTotal > 0 ? `${formatNumber(itemsSoldTotal)} dishes sold` : 'Verified bills',
       icon: ShoppingBag,
-      gradient: 'from-cyan-500 to-blue-600',
-      glow: 'bg-cyan-500/20',
+      iconBg: 'bg-blue-100 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400',
       trend: ordersGrowth,
-      badgeFallback: 'Verified Bills',
+      trendInvert: false,
+      badge: 'Bills',
+      onClick: onOpenOrders,
     },
     {
       title: 'Average Bill Value',
       value: formatCurrency(aov),
-      helper: 'Average spent per order',
+      helper: 'Average amount spent per order',
       icon: Receipt,
-      gradient: 'from-purple-500 to-pink-500',
-      glow: 'bg-purple-500/20',
-      trend: null,
-      badgeFallback: 'Per Order',
+      iconBg: 'bg-violet-100 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400',
+      badge: 'Per Order',
     },
     {
-      title: 'Repeat Customer Rate',
+      title: 'Repeat Customers',
       value: `${returningPercent}%`,
-      helper:
-        totalCustomers > 0
-          ? `${formatNumber(returningCustomers)} returning of ${formatNumber(totalCustomers)} guests`
-          : 'Guests who visit again',
-      icon: UserCheck,
-      gradient: 'from-emerald-500 to-teal-500',
-      glow: 'bg-emerald-500/20',
-      trend: null,
-      badgeFallback: `${formatNumber(loyaltyMembers)} Loyalty Cards`,
-    },
-  ];
-
-  const secondaryStats = [
-    {
-      label: 'Dishes Sold',
-      value: formatNumber(itemsSoldTotal),
-      hint: 'Total portions',
-      icon: UtensilsCrossed,
-      accent: 'text-[#FF8F00] bg-[#FF6D00]/15 border-[#FF6D00]/30',
-    },
-    {
-      label: 'Total Customers',
-      value: formatNumber(totalCustomers),
-      hint: `${formatNumber(loyaltyMembers)} loyalty cards`,
-      icon: Award,
-      accent: 'text-cyan-300 bg-cyan-500/15 border-cyan-500/30',
-    },
-    {
-      label: 'Discounts Given',
-      value: formatCurrency(totalDiscount),
-      hint: 'Promo & loyalty off',
-      icon: BadgePercent,
-      accent: 'text-amber-300 bg-amber-500/15 border-amber-500/30',
-    },
-    {
-      label: 'Service Charges',
-      value: formatCurrency(totalServiceCharge),
-      hint: 'Dine-in fee collected',
-      icon: Sparkles,
-      accent: 'text-emerald-300 bg-emerald-500/15 border-emerald-500/30',
+      helper: `${formatNumber(returningCustomers)} returning • ${formatNumber(loyaltyMembers)} loyalty cards`,
+      icon: Users,
+      iconBg: 'bg-teal-100 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400',
+      badge: `${formatNumber(totalCustomers)} saved`,
+      onClick: onOpenCustomers,
     },
   ];
 
   return (
     <section className="mb-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-4">
-        <div>
-          <h2 className="font-display text-lg font-bold text-white tracking-tight">
-            Key Performance Indicators
-          </h2>
-          <p className="text-xs text-slate-400">
-            Core sales, order activity, and customer retention numbers at a glance
-          </p>
-        </div>
-      </div>
-
-      {/* Row 1: 4 Clear Hero KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-4">
-        {heroCards.map((card, idx) => {
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {cards.map((card) => {
           const Icon = card.icon;
-          const hasTrend = card.trend !== null && card.trend !== 0;
-          const isPositive = (card.trend || 0) >= 0;
+          const hasTrend = card.trend !== null && card.trend !== undefined && card.trend !== 0;
+          const positiveMove = card.trend > 0;
+          const goodTrend = card.trendInvert ? !positiveMove : positiveMove;
 
           return (
-            <motion.div
+            <div
               key={card.title}
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.32, delay: idx * 0.04 }}
-              className="cyber-card cyber-card-hover p-5 rounded-2xl relative overflow-hidden"
+              onClick={card.onClick}
+              className={`app-card app-card-hover p-5 flex flex-col justify-between ${
+                card.onClick ? 'cursor-pointer' : ''
+              }`}
             >
-              <div
-                className={`absolute -right-8 -bottom-8 w-28 h-28 rounded-full ${card.glow} blur-2xl pointer-events-none`}
-              />
-
               <div className="flex items-start justify-between gap-2 mb-3">
-                <span className="text-xs font-semibold text-slate-300 tracking-wide">
-                  {card.title}
-                </span>
-                <div
-                  className={`w-9 h-9 rounded-xl bg-gradient-to-tr ${card.gradient} flex items-center justify-center shadow-lg shrink-0`}
-                >
-                  <Icon className="w-4 h-4 text-white" />
+                <div>
+                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                    {card.title}
+                    {card.onClick && <ArrowUpRight className="w-3.5 h-3.5 opacity-60" />}
+                  </span>
+                </div>
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${card.iconBg}`}>
+                  <Icon className="w-4 h-4" />
                 </div>
               </div>
 
-              <div className="flex items-baseline justify-between gap-2 flex-wrap mb-2">
-                <span className="text-2xl md:text-[26px] font-black text-white tracking-tight tabular-nums">
+              <div className="flex items-baseline justify-between gap-2 flex-wrap mb-1.5">
+                <span className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums">
                   {card.value}
                 </span>
 
-                {hasTrend ? (
+                {card.customBadge ? (
                   <span
-                    className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border tabular-nums ${
-                      isPositive
-                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                        : 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                    className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${card.customBadgeClass}`}
+                  >
+                    {card.customBadge}
+                  </span>
+                ) : hasTrend ? (
+                  <span
+                    className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border tabular-nums ${
+                      goodTrend
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
+                        : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800'
                     }`}
                   >
-                    {isPositive ? (
+                    {positiveMove ? (
                       <TrendingUp className="w-3 h-3" />
                     ) : (
                       <TrendingDown className="w-3 h-3" />
                     )}
-                    {isPositive ? '+' : ''}
+                    {positiveMove ? '+' : ''}
                     {card.trend}% vs prior
                   </span>
                 ) : (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/5 text-slate-300 border border-white/10">
-                    {card.badgeFallback}
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    {card.badge}
                   </span>
                 )}
               </div>
 
-              <p className="text-[11px] text-slate-400 truncate">{card.helper}</p>
-            </motion.div>
-          );
-        })}
-      </div>
-
-      {/* Row 2: 4 Compact Secondary Operational Tiles */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {secondaryStats.map((stat, idx) => {
-          const Icon = stat.icon;
-          return (
-            <motion.div
-              key={stat.label}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3, delay: 0.16 + idx * 0.03 }}
-              className="cyber-panel cyber-card-hover px-4 py-3 rounded-2xl flex items-center justify-between gap-3"
-            >
-              <div className="min-w-0">
-                <span className="text-[11px] font-medium text-slate-400 block truncate">
-                  {stat.label}
-                </span>
-                <span className="text-base font-extrabold text-white tabular-nums block truncate">
-                  {stat.value}
-                </span>
-                <span className="text-[10px] text-slate-500 block truncate">{stat.hint}</span>
-              </div>
-              <div
-                className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${stat.accent}`}
-              >
-                <Icon className="w-4 h-4" />
-              </div>
-            </motion.div>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{card.helper}</p>
+            </div>
           );
         })}
       </div>

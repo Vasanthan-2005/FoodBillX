@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/order_model.dart';
@@ -193,6 +194,7 @@ class OrdersNotifier extends StateNotifier<OrdersState> {
       await _repo.refund(orderId);
       await loadOrders(forceSpinner: false);
       _ref.read(dashboardProvider.notifier).refresh();
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (e) {
       state = state.copyWith(
@@ -209,7 +211,7 @@ class OrdersNotifier extends StateNotifier<OrdersState> {
       await loadOrders(forceSpinner: false);
       await _ref.read(dashboardProvider.notifier).refresh();
       await _ref.read(customerProvider.notifier).loadCustomers();
-      await _ref.read(syncProvider.notifier).refreshStatus();
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (e) {
       state = state.copyWith(
@@ -248,7 +250,7 @@ class OrdersNotifier extends StateNotifier<OrdersState> {
       await loadOrders(forceSpinner: false);
       await _ref.read(dashboardProvider.notifier).refresh();
       await _ref.read(customerProvider.notifier).loadCustomers();
-      await _ref.read(syncProvider.notifier).refreshStatus();
+      unawaited(_ref.read(syncProvider.notifier).scheduleBackgroundPush());
       return true;
     } catch (e) {
       state = state.copyWith(
