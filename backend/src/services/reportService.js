@@ -325,9 +325,17 @@ class ReportService {
     const trendFormat = useMonthlyBuckets ? '%Y-%m' : '%Y-%m-%d';
     const activeMonthKey = `${refY}-${String(refM).padStart(2, '0')}`;
 
+    const realNowYmd = this._getIstYmd(new Date());
+    const realTodayStart = this._istStartOfDay(realNowYmd.y, realNowYmd.m, realNowYmd.d);
+    const realTodayEnd = this._istEndOfDay(realNowYmd.y, realNowYmd.m, realNowYmd.d);
+    const realMonthStart = this._istStartOfDay(realNowYmd.y, realNowYmd.m, 1);
+
     const [
       currOrdersAgg,
       prevOrdersAgg,
+      todayOrdersAgg,
+      monthOrdersAgg,
+      pendingBillsAgg,
       currExpensesAgg,
       prevExpensesAgg,
       expenseBreakdownAgg,
@@ -355,6 +363,12 @@ class ReportService {
             _id: null,
             totalRevenue: { $sum: '$grandTotal' },
             count: { $sum: 1 },
+            pendingCount: {
+              $sum: { $cond: [{ $eq: ['$paymentStatus', 'pending'] }, 1, 0] },
+            },
+            completedCount: {
+              $sum: { $cond: [{ $ne: ['$paymentStatus', 'pending'] }, 1, 0] },
+            },
             totalDiscount: { $sum: '$discountAmount' },
             totalServiceCharge: { $sum: '$serviceChargeAmount' },
             itemsSoldTotal: {
@@ -375,6 +389,33 @@ class ReportService {
             { $match: prevOrderMatch },
             { $group: { _id: null, totalRevenue: { $sum: '$grandTotal' }, count: { $sum: 1 } } },
           ]),
+      Order.aggregate([
+        {
+          $match: {
+            orderStatus: { $ne: 'refunded' },
+            createdAt: { $gte: realTodayStart, $lte: realTodayEnd },
+          },
+        },
+        { $group: { _id: null, totalRevenue: { $sum: '$grandTotal' }, count: { $sum: 1 } } },
+      ]),
+      Order.aggregate([
+        {
+          $match: {
+            orderStatus: { $ne: 'refunded' },
+            createdAt: { $gte: realMonthStart, $lte: realTodayEnd },
+          },
+        },
+        { $group: { _id: null, totalRevenue: { $sum: '$grandTotal' }, count: { $sum: 1 } } },
+      ]),
+      Order.aggregate([
+        {
+          $match: {
+            orderStatus: { $ne: 'refunded' },
+            paymentStatus: 'pending',
+          },
+        },
+        { $group: { _id: null, totalAmount: { $sum: '$grandTotal' }, count: { $sum: 1 } } },
+      ]),
       Expense.aggregate([
         { $match: validExpenseMatch },
         { $group: { _id: null, totalExpenses: { $sum: '$amount' }, count: { $sum: 1 } } },
@@ -464,11 +505,20 @@ class ReportService {
 
     const revenue = currOrdersAgg[0]?.totalRevenue || 0;
     const ordersCount = currOrdersAgg[0]?.count || 0;
+    const completedOrdersCount = currOrdersAgg[0]?.completedCount || 0;
+    const periodPendingCount = currOrdersAgg[0]?.pendingCount || 0;
     const totalDiscount = currOrdersAgg[0]?.totalDiscount || 0;
     const totalServiceCharge = currOrdersAgg[0]?.totalServiceCharge || 0;
     const itemsSoldTotal = currOrdersAgg[0]?.itemsSoldTotal || 0;
     const prevRevenue = prevOrdersAgg[0]?.totalRevenue || 0;
     const prevOrdersCount = prevOrdersAgg[0]?.count || 0;
+
+    const todayRevenue = todayOrdersAgg[0]?.totalRevenue || 0;
+    const todayOrderCount = todayOrdersAgg[0]?.count || 0;
+    const monthRevenue = monthOrdersAgg[0]?.totalRevenue || 0;
+    const monthOrderCount = monthOrdersAgg[0]?.count || 0;
+    const pendingBillsCount = pendingBillsAgg[0]?.count || 0;
+    const pendingBillsAmount = pendingBillsAgg[0]?.totalAmount || 0;
 
     const expensesTotal = currExpensesAgg[0]?.totalExpenses || 0;
     const expensesCount = currExpensesAgg[0]?.count || 0;
@@ -599,6 +649,14 @@ class ReportService {
       kpis: {
         revenue,
         ordersCount,
+        completedOrdersCount,
+        periodPendingCount,
+        todayRevenue,
+        todayOrderCount,
+        monthRevenue,
+        monthOrderCount,
+        pendingBillsCount,
+        pendingBillsAmount,
         aov,
         expensesTotal,
         expensesCount,
@@ -652,6 +710,7 @@ class ReportService {
       refDate,
       search = '',
       paymentMethod = 'ALL',
+      paymentStatus = 'ALL',
       page = 1,
       limit = 50,
     } = query;
@@ -663,6 +722,9 @@ class ReportService {
     }
     if (paymentMethod && paymentMethod.toUpperCase() !== 'ALL') {
       filter.paymentMethod = paymentMethod.toLowerCase();
+    }
+    if (paymentStatus && paymentStatus.toUpperCase() !== 'ALL') {
+      filter.paymentStatus = paymentStatus.toLowerCase();
     }
     if (search && search.trim()) {
       const regex = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
@@ -689,6 +751,161 @@ class ReportService {
       limit: safeLimit,
       totalPages: Math.max(1, Math.ceil(total / safeLimit)),
     };
+  }
+
+  async _generateNextOrderNumber(prefix = 'B') {
+    const { y, m, d } = this._getIstYmd(new Date());
+    const dateStr = `${y}${String(m).padStart(2, '0')}${String(d).padStart(2, '0')}`;
+    const rawPrefix = (prefix || 'B').toString().trim().replace(/-+$/, '');
+    const cleanPrefix = rawPrefix || 'B';
+    const regex = new RegExp(`^${cleanPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-${dateStr}-`);
+    const existing = await Order.find({ orderNumber: regex }).select('orderNumber').lean();
+
+    let maxSeq = 0;
+    for (const row of existing) {
+      const parts = (row.orderNumber || '').split('-');
+      const seq = parseInt(parts[parts.length - 1], 10);
+      if (!Number.isNaN(seq) && seq > maxSeq) maxSeq = seq;
+    }
+
+    let candidateNum = maxSeq + 1;
+    let candidate = `${cleanPrefix}-${dateStr}-${String(candidateNum).padStart(3, '0')}`;
+    while (await Order.exists({ orderNumber: candidate })) {
+      candidateNum += 1;
+      candidate = `${cleanPrefix}-${dateStr}-${String(candidateNum).padStart(3, '0')}`;
+    }
+    return candidate;
+  }
+
+  async createOrder(payload = {}) {
+    const settings = await BusinessSettings.findOne().lean();
+    const rawItems = Array.isArray(payload.items) ? payload.items : [];
+    if (rawItems.length === 0) {
+      throw new Error('At least one menu item is required to create an order');
+    }
+
+    let subtotal = 0;
+    let itemDiscountTotal = 0;
+    const normalizedItems = rawItems.map((item) => {
+      const price = Math.max(0, Number(item.price) || 0);
+      const quantity = Math.max(1, Math.floor(Number(item.quantity) || 1));
+      const itemDisc = Math.max(0, Number(item.discount) || 0);
+      const lineGross = price * quantity;
+      const lineDisc = Math.min(lineGross, itemDisc * quantity);
+      const lineSubtotal = Math.max(0, lineGross - lineDisc);
+
+      subtotal += lineGross;
+      itemDiscountTotal += lineDisc;
+
+      return {
+        menuItem: item.menuItem || item.menuItemId || null,
+        name: (item.name || 'Dish').toString().trim(),
+        price,
+        quantity,
+        gstPercentage: Math.max(0, Number(item.gstPercentage) || 0),
+        subtotal: lineSubtotal,
+        notes: (item.notes || '').toString(),
+      };
+    });
+
+    const extraDiscount = Math.max(0, Number(payload.discountAmount) || 0);
+    const totalDiscount = Math.min(subtotal, itemDiscountTotal + extraDiscount);
+    const subtotalAfterDiscount = Math.max(0, subtotal - totalDiscount);
+
+    const svcPct =
+      payload.serviceChargePercentage !== undefined
+        ? Math.max(0, Number(payload.serviceChargePercentage) || 0)
+        : (settings?.serviceChargePercentage || 0);
+    const taxPct =
+      payload.taxPercentage !== undefined
+        ? Math.max(0, Number(payload.taxPercentage) || 0)
+        : (settings?.taxPercentage || 0);
+
+    const serviceChargeAmount = Number(((subtotalAfterDiscount * svcPct) / 100).toFixed(2));
+    const gstAmount = Number(((subtotalAfterDiscount * taxPct) / 100).toFixed(2));
+    const grandTotal = Math.round(subtotalAfterDiscount + serviceChargeAmount + gstAmount);
+
+    const prefix = payload.prefix || settings?.invoicePrefix || 'B';
+    const orderNumber = payload.orderNumber?.trim() || await this._generateNextOrderNumber(prefix);
+    const cleanPhone = (payload.customerPhone || '').toString().trim();
+
+    let customerDoc = null;
+    if (payload.customer) {
+      customerDoc = await Customer.findById(payload.customer);
+    } else if (cleanPhone) {
+      customerDoc = await Customer.findOne({ phone: cleanPhone });
+    }
+
+    let visitCount = 1;
+    let rewardStatus = '';
+    const loyaltyTarget = settings?.loyaltyTargetVisits || 6;
+    const rewardType = settings?.loyaltyRewardType || 'Free Dish';
+
+    if (customerDoc) {
+      visitCount = (customerDoc.totalVisits || 0) + 1;
+      const isReward = loyaltyTarget > 0 && visitCount % loyaltyTarget === 0;
+      rewardStatus = isReward
+        ? `Loyalty Reward Available: ${rewardType}`
+        : `Visit #${visitCount} (${loyaltyTarget - (visitCount % loyaltyTarget)} more for ${rewardType})`;
+
+      customerDoc.totalVisits = visitCount;
+      customerDoc.totalSpent = Math.max(0, (customerDoc.totalSpent || 0) + grandTotal);
+      customerDoc.loyaltyPoints = (customerDoc.loyaltyPoints || 0) + Math.floor(grandTotal / 100);
+      await customerDoc.save();
+    }
+
+    const orderDate = payload.createdAt ? new Date(payload.createdAt) : new Date();
+    const validCreatedAt = Number.isNaN(orderDate.getTime()) ? new Date() : orderDate;
+
+    const orderDoc = await Order.create({
+      orderNumber,
+      customer: customerDoc?._id || null,
+      customerName:
+        customerDoc?.name ||
+        (payload.customerName || '').toString().trim() ||
+        'Walk-in Customer',
+      customerPhone: customerDoc?.phone || cleanPhone,
+      loyaltyCardNumber: customerDoc?.loyaltyCardNumber || (payload.loyaltyCardNumber || '').toString().trim(),
+      visitCount,
+      rewardStatus,
+      orderStatus: ['completed', 'edited', 'refunded'].includes(payload.orderStatus)
+        ? payload.orderStatus
+        : 'completed',
+      items: normalizedItems,
+      subtotal,
+      discountAmount: totalDiscount,
+      gstAmount,
+      serviceChargeAmount,
+      grandTotal,
+      paymentMethod: ['cash', 'upi', 'card', 'wallet'].includes((payload.paymentMethod || '').toLowerCase())
+        ? payload.paymentMethod.toLowerCase()
+        : 'cash',
+      paymentStatus: payload.paymentStatus === 'pending' ? 'pending' : 'paid',
+      notes: (payload.notes || '').toString(),
+      createdAt: validCreatedAt,
+      updatedAt: validCreatedAt,
+    });
+
+    return orderDoc.toObject();
+  }
+
+  async updateOrderById(id, updates = {}) {
+    const allowed = {};
+    if (updates.paymentStatus && ['paid', 'pending'].includes(updates.paymentStatus)) {
+      allowed.paymentStatus = updates.paymentStatus;
+    }
+    if (updates.paymentMethod && ['cash', 'upi', 'card', 'wallet'].includes(updates.paymentMethod.toLowerCase())) {
+      allowed.paymentMethod = updates.paymentMethod.toLowerCase();
+    }
+    if (updates.orderStatus && ['completed', 'edited', 'refunded'].includes(updates.orderStatus)) {
+      allowed.orderStatus = updates.orderStatus;
+    }
+    if (updates.notes !== undefined) {
+      allowed.notes = updates.notes.toString();
+    }
+
+    const order = await Order.findByIdAndUpdate(id, allowed, { new: true, runValidators: true }).lean();
+    return order;
   }
 
   async deleteOrderById(id) {
@@ -818,6 +1035,193 @@ class ReportService {
       limit: safeLimit,
       totalPages: Math.max(1, Math.ceil(total / safeLimit)),
     };
+  }
+
+  // ==========================================
+  // WEB MANAGEMENT CRUD (Syncs seamlessly with Mobile via updatedAt & Tombstones)
+  // ==========================================
+
+  async createCategory(data = {}) {
+    const name = (data.name || '').toString().trim();
+    if (!name) throw new Error('Category name is required');
+    const doc = await Category.create({
+      name,
+      icon: data.icon || 'fastfood',
+      sortOrder: Number(data.sortOrder) || 0,
+      isActive: data.isActive !== false,
+    });
+    return doc.toObject();
+  }
+
+  async updateCategory(id, data = {}) {
+    const updates = {};
+    if (data.name !== undefined) updates.name = data.name.toString().trim();
+    if (data.icon !== undefined) updates.icon = data.icon;
+    if (data.sortOrder !== undefined) updates.sortOrder = Number(data.sortOrder) || 0;
+    if (data.isActive !== undefined) updates.isActive = Boolean(data.isActive);
+    return await Category.findByIdAndUpdate(id, updates, { new: true, runValidators: true }).lean();
+  }
+
+  async deleteCategoryById(id) {
+    const deleted = await Category.findByIdAndDelete(id);
+    if (!deleted) return null;
+    await recordSyncDeletion('category', id);
+    return { deletedId: id };
+  }
+
+  async createMenuItem(data = {}) {
+    const name = (data.name || '').toString().trim();
+    if (!name) throw new Error('Dish name is required');
+    const doc = await MenuItem.create({
+      category: data.category || data.categoryId || null,
+      name,
+      description: (data.description || '').toString().trim(),
+      price: Math.max(0, Number(data.price) || 0),
+      discount: Math.max(0, Number(data.discount) || 0),
+      gstPercentage: Math.max(0, Math.min(100, Number(data.gstPercentage) || 0)),
+      image: (data.image || '').toString(),
+      isVeg: data.isVeg !== false,
+      isAvailable: data.isAvailable !== false,
+      sortOrder: Number(data.sortOrder) || 0,
+    });
+    return doc.toObject();
+  }
+
+  async updateMenuItem(id, data = {}) {
+    const updates = {};
+    if (data.category !== undefined || data.categoryId !== undefined) {
+      updates.category = data.category || data.categoryId || null;
+    }
+    if (data.name !== undefined) updates.name = data.name.toString().trim();
+    if (data.description !== undefined) updates.description = data.description.toString().trim();
+    if (data.price !== undefined) updates.price = Math.max(0, Number(data.price) || 0);
+    if (data.discount !== undefined) updates.discount = Math.max(0, Number(data.discount) || 0);
+    if (data.gstPercentage !== undefined) {
+      updates.gstPercentage = Math.max(0, Math.min(100, Number(data.gstPercentage) || 0));
+    }
+    if (data.image !== undefined) updates.image = data.image.toString();
+    if (data.isVeg !== undefined) updates.isVeg = Boolean(data.isVeg);
+    if (data.isAvailable !== undefined) updates.isAvailable = Boolean(data.isAvailable);
+    if (data.sortOrder !== undefined) updates.sortOrder = Number(data.sortOrder) || 0;
+    return await MenuItem.findByIdAndUpdate(id, updates, { new: true, runValidators: true }).lean();
+  }
+
+  async toggleMenuItemAvailability(id) {
+    const item = await MenuItem.findById(id);
+    if (!item) return null;
+    item.isAvailable = !item.isAvailable;
+    await item.save();
+    return item.toObject();
+  }
+
+  async deleteMenuItemById(id) {
+    const deleted = await MenuItem.findByIdAndDelete(id);
+    if (!deleted) return null;
+    await recordSyncDeletion('menuItem', id);
+    return { deletedId: id };
+  }
+
+  async createExpense(data = {}) {
+    const category = (data.category || 'Miscellaneous').toString().trim() || 'Miscellaneous';
+    const title = (data.title || category).toString().trim();
+    const rawDate = data.date ? new Date(data.date) : new Date();
+    const validDate = Number.isNaN(rawDate.getTime()) ? new Date() : rawDate;
+    const doc = await Expense.create({
+      category,
+      title,
+      amount: Math.max(0, Number(data.amount) || 0),
+      date: validDate,
+      notes: (data.notes || '').toString().trim(),
+    });
+    return doc.toObject();
+  }
+
+  async updateExpenseById(id, data = {}) {
+    const updates = {};
+    if (data.category !== undefined) updates.category = data.category.toString().trim() || 'Miscellaneous';
+    if (data.title !== undefined) updates.title = data.title.toString().trim();
+    if (data.amount !== undefined) updates.amount = Math.max(0, Number(data.amount) || 0);
+    if (data.date !== undefined) {
+      const d = new Date(data.date);
+      if (!Number.isNaN(d.getTime())) updates.date = d;
+    }
+    if (data.notes !== undefined) updates.notes = data.notes.toString().trim();
+    return await Expense.findByIdAndUpdate(id, updates, { new: true, runValidators: true }).lean();
+  }
+
+  async createExpenseCategory(data = {}) {
+    const name = (data.name || '').toString().trim();
+    if (!name) throw new Error('Expense category name is required');
+    const existing = await ExpenseCategory.findOne({ name });
+    if (existing) return existing.toObject();
+    const doc = await ExpenseCategory.create({
+      name,
+      icon: data.icon || 'receipt_long',
+      isActive: true,
+    });
+    return doc.toObject();
+  }
+
+  async deleteExpenseCategoryById(id) {
+    const deleted = await ExpenseCategory.findByIdAndDelete(id);
+    if (!deleted) return null;
+    await recordSyncDeletion('expenseCategory', id);
+    return { deletedId: id };
+  }
+
+  async upsertMonthlyBudget(data = {}) {
+    const { y, m } = this._getIstYmd(new Date());
+    const month = (data.month || `${y}-${String(m).padStart(2, '0')}`).toString().trim();
+    const budgetAmount = Math.max(0, Number(data.budgetAmount) || 0);
+    const notes = (data.notes || '').toString().trim();
+
+    const doc = await MonthlyBudget.findOneAndUpdate(
+      { month },
+      { month, budgetAmount, notes },
+      { new: true, upsert: true, runValidators: true }
+    ).lean();
+
+    await BusinessSettings.updateOne({}, { $set: { monthlyExpenseBudget: budgetAmount } });
+    return doc;
+  }
+
+  async createCustomer(data = {}) {
+    const name = (data.name || '').toString().trim();
+    const phone = (data.phone || '').toString().trim();
+    if (!name || !phone) throw new Error('Customer name and phone are required');
+
+    const card = (data.loyaltyCardNumber || '').toString().trim() || null;
+    const doc = await Customer.create({
+      name,
+      phone,
+      address: (data.address || '').toString().trim(),
+      notes: (data.notes || '').toString().trim(),
+      loyaltyCardNumber: card,
+      totalVisits: Number(data.totalVisits) || 0,
+      totalSpent: Number(data.totalSpent) || 0,
+      loyaltyPoints: Number(data.loyaltyPoints) || 0,
+    });
+    return doc.toObject();
+  }
+
+  async updateCustomerById(id, data = {}) {
+    const updates = {};
+    if (data.name !== undefined) updates.name = data.name.toString().trim();
+    if (data.phone !== undefined) updates.phone = data.phone.toString().trim();
+    if (data.address !== undefined) updates.address = data.address.toString().trim();
+    if (data.notes !== undefined) updates.notes = data.notes.toString().trim();
+    if (data.loyaltyCardNumber !== undefined) {
+      const c = data.loyaltyCardNumber.toString().trim();
+      updates.loyaltyCardNumber = c || null;
+    }
+    return await Customer.findByIdAndUpdate(id, updates, { new: true, runValidators: true }).lean();
+  }
+
+  async deleteCustomerById(id) {
+    const deleted = await Customer.findByIdAndDelete(id);
+    if (!deleted) return null;
+    await recordSyncDeletion('customer', id);
+    return { deletedId: id };
   }
 }
 

@@ -344,6 +344,17 @@ class SyncService {
             doc = await model.findOne({ phone: payload.phone });
           } else if (entityType === 'expenseCategory' && payload?.name) {
             doc = await model.findOne({ name: payload.name });
+          } else if (entityType === 'category' && payload?.name) {
+            doc = await model.findOne({ name: payload.name });
+          } else if (entityType === 'menuItem' && payload?.name) {
+            doc = await model.findOne({ name: payload.name, category: payload.category ?? null });
+          } else if (entityType === 'expense' && payload?.createdAt && payload?.title) {
+            doc = await model.findOne({
+              title: payload.title,
+              category: payload.category,
+              amount: payload.amount,
+              createdAt: payload.createdAt,
+            });
           } else if (entityType === 'monthlyBudget' && payload?.month) {
             doc = await model.findOne({ month: payload.month });
           } else if (entityType === 'settings') {
