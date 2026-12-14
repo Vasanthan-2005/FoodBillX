@@ -1,109 +1,100 @@
 import React from 'react';
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from 'recharts';
-import { CreditCard, Wallet, Banknote, Smartphone } from 'lucide-react';
-import { formatCompactCurrency, formatCurrency } from '../utils/formatters';
+import { CreditCard } from 'lucide-react';
+import { formatCurrency } from '../utils/formatters';
 
-const COLOR_MAP = {
-  UPI: '#0ea5e9',
-  Cash: '#10b981',
-  Card: '#8b5cf6',
-  Wallet: '#f59e0b',
-};
+const METHOD_META = [
+  { key: 'cash', name: 'Cash', color: '#F97316' },
+  { key: 'upi', name: 'UPI', color: '#FBBF24' },
+  { key: 'card', name: 'Card', color: '#10B981' },
+  { key: 'wallet', name: 'Wallet', color: '#A855F7' },
+];
 
 export const PaymentBreakdown = ({ paymentBreakdown = {} }) => {
-  const data = [
-    { name: 'UPI', value: paymentBreakdown.upi || 0, icon: Smartphone },
-    { name: 'Cash', value: paymentBreakdown.cash || 0, icon: Banknote },
-    { name: 'Card', value: paymentBreakdown.card || 0, icon: CreditCard },
-    { name: 'Wallet', value: paymentBreakdown.wallet || 0, icon: Wallet },
-  ].filter((item) => item.value > 0);
+  const raw = METHOD_META.map((m) => ({
+    ...m,
+    value: Number(paymentBreakdown?.[m.key]) || 0,
+  })).filter((m) => m.value > 0);
 
-  const totalPayment = data.reduce((sum, item) => sum + item.value, 0);
+  const total = raw.reduce((acc, item) => acc + item.value, 0);
 
   return (
-    <div className="app-card p-6 h-full flex flex-col">
-      <div className="mb-3">
-        <div className="flex items-center gap-2">
-          <CreditCard className="w-5 h-5 text-emerald-600" />
-          <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-            Payment Methods
-          </h3>
-        </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-          Revenue breakdown by payment type
-        </p>
+    <div className="hb-card p-5 sm:p-6 h-full flex flex-col">
+      <div className="mb-4">
+        <h3 className="font-display text-base font-bold text-[#FAF3E0] flex items-center gap-2">
+          <CreditCard className="w-4 h-4 text-[#FBBF24]" />
+          Payment Channels
+        </h3>
+        <p className="text-xs text-stone-400 mt-0.5">Settlement split across modes</p>
       </div>
 
-      <div className="relative h-44 w-full my-1">
-        {data.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-slate-400 text-sm text-center">
-            No payment data recorded in this period
-          </div>
-        ) : (
-          <>
+      {total === 0 ? (
+        <div className="flex-1 min-h-[210px] flex items-center justify-center text-xs text-stone-500">
+          No payments recorded in this period.
+        </div>
+      ) : (
+        <div className="flex-1 flex flex-col justify-between">
+          <div className="h-[175px] w-full relative">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
-                  data={data}
+                  data={raw}
+                  dataKey="value"
+                  nameKey="name"
                   cx="50%"
                   cy="50%"
                   innerRadius={52}
-                  outerRadius={74}
+                  outerRadius={76}
                   paddingAngle={4}
-                  dataKey="value"
+                  stroke="none"
                 >
-                  {data.map((entry) => (
-                    <Cell key={entry.name} fill={COLOR_MAP[entry.name] || '#64748b'} stroke="none" />
+                  {raw.map((entry) => (
+                    <Cell key={entry.key} fill={entry.color} />
                   ))}
                 </Pie>
-                <Tooltip formatter={(val) => [formatCurrency(val), 'Collected']} />
+                <Tooltip
+                  formatter={(value) => formatCurrency(value)}
+                  contentStyle={{
+                    backgroundColor: '#161310',
+                    borderColor: 'rgba(245,180,97,0.3)',
+                    borderRadius: 12,
+                    color: '#FAF3E0',
+                    fontSize: 12,
+                  }}
+                />
               </PieChart>
             </ResponsiveContainer>
-            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-[10px] font-semibold uppercase text-slate-400">Collected</span>
-              <span className="text-sm font-extrabold text-slate-900 dark:text-white tabular-nums">
-                {formatCompactCurrency(totalPayment)}
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-[10px] uppercase tracking-wider text-stone-400">Total</span>
+              <span className="font-display text-sm font-bold text-[#FAF3E0] tabular-nums">
+                {formatCurrency(total)}
               </span>
             </div>
-          </>
-        )}
-      </div>
+          </div>
 
-      <div className="space-y-2.5 mt-auto pt-2">
-        {data.map((item) => {
-          const Icon = item.icon;
-          const pct = totalPayment > 0 ? Math.round((item.value / totalPayment) * 100) : 0;
-          const color = COLOR_MAP[item.name] || '#64748b';
-
-          return (
-            <div key={item.name} className="space-y-1">
-              <div className="flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <div
-                    className="w-6 h-6 rounded-lg flex items-center justify-center"
-                    style={{ backgroundColor: `${color}18`, color }}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
+          <div className="space-y-2 mt-3">
+            {METHOD_META.map((m) => {
+              const val = Number(paymentBreakdown?.[m.key]) || 0;
+              const pct = total > 0 ? Math.round((val / total) * 100) : 0;
+              return (
+                <div key={m.key} className="flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: m.color }}
+                    />
+                    <span className="text-stone-300 font-medium">{m.name}</span>
                   </div>
-                  <span className="font-semibold text-slate-800 dark:text-slate-100">
-                    {item.name}
-                  </span>
-                  <span className="text-slate-400 tabular-nums">({pct}%)</span>
+                  <div className="flex items-center gap-2 tabular-nums">
+                    <span className="text-[#FAF3E0] font-semibold">{formatCurrency(val)}</span>
+                    <span className="text-stone-500 w-9 text-right">{pct}%</span>
+                  </div>
                 </div>
-                <span className="font-bold text-slate-900 dark:text-white tabular-nums">
-                  {formatCurrency(item.value)}
-                </span>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{ width: `${pct}%`, backgroundColor: color }}
-                />
-              </div>
-            </div>
-          );
-        })}
-      </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

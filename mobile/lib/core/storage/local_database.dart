@@ -216,8 +216,65 @@ class LocalDatabase {
       },
       onOpen: (db) async {
         await _ensureIndexes(db);
+        await _runOneTimeSyncBackfillMigration(db);
       },
     );
+  }
+
+  /// Ensures any legacy offline records — especially expenses, menu items,
+  /// categories, and monthly budgets that were previously skipped by older
+  /// app/server builds (`server_id IS NULL` or `'skipped'`) — are queued once
+  /// for automatic upload after upgrading the app.
+  Future<void> _runOneTimeSyncBackfillMigration(Database db) async {
+    try {
+      final flagRows = await db.query(
+        'sync_metadata',
+        where: 'key = ?',
+        whereArgs: ['migrated_full_sync_v2'],
+        limit: 1,
+      );
+      if (flagRows.isNotEmpty) return;
+
+      await db.transaction((txn) async {
+        const syncedEntityTables = [
+          'expenses',
+          'expense_categories',
+          'categories',
+          'menu_items',
+        ];
+
+        for (final table in syncedEntityTables) {
+          await txn.update(
+            table,
+            {'server_id': null, 'sync_status': 'pendingCreate'},
+            where: "deleted_at IS NULL AND (server_id IS NULL OR server_id = '' OR server_id = 'skipped')",
+          );
+          await txn.delete(
+            table,
+            where: "deleted_at IS NOT NULL AND (server_id IS NULL OR server_id = '' OR server_id = 'skipped')",
+          );
+        }
+
+        // Guard in case orders/customers ever received 'skipped' server_id
+        for (final table in ['orders', 'customers']) {
+          await txn.update(
+            table,
+            {'server_id': null, 'sync_status': 'pendingCreate'},
+            where: "deleted_at IS NULL AND server_id = 'skipped'",
+          );
+        }
+
+        await txn.update('monthly_budgets', {'sync_status': 'pendingUpdate'});
+
+        await txn.insert(
+          'sync_metadata',
+          {'key': 'migrated_full_sync_v2', 'value': '1'},
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      });
+    } catch (e) {
+      if (kDebugMode) print('Sync backfill migration error: $e');
+    }
   }
 
   Future<void> _ensureIndexes(DatabaseExecutor db) async {

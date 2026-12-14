@@ -50,6 +50,7 @@ export const useReportsData = (filterParams) => {
       queryClient.invalidateQueries({ queryKey: ['expenses'] });
       queryClient.invalidateQueries({ queryKey: ['menu'] });
       queryClient.invalidateQueries({ queryKey: ['customers'] });
+      queryClient.invalidateQueries({ queryKey: ['settings'] });
       queryClient.invalidateQueries({ queryKey: ['syncStatus'] });
     });
 
@@ -60,11 +61,13 @@ export const useReportsData = (filterParams) => {
 
   const handleRefetchAll = () => {
     analyticsQuery.refetch();
+    settingsQuery.refetch();
     syncStatusQuery.refetch();
     queryClient.invalidateQueries({ queryKey: ['orders'] });
     queryClient.invalidateQueries({ queryKey: ['expenses'] });
     queryClient.invalidateQueries({ queryKey: ['menu'] });
     queryClient.invalidateQueries({ queryKey: ['customers'] });
+    queryClient.invalidateQueries({ queryKey: ['settings'] });
   };
 
   return {

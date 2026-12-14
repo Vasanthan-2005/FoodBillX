@@ -12,4 +12,19 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    chunkSizeWarningLimit: 800,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('three')) return 'three';
+            if (id.includes('xlsx') || id.includes('jspdf') || id.includes('html2canvas')) return 'exports';
+            if (id.includes('recharts') || id.includes('d3-')) return 'charts';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
 });

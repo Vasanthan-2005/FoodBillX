@@ -1,6 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Header } from './components/Header';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
+import { QueryClient, QueryClientProvider, useMutation, useQueryClient } from '@tanstack/react-query';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Menu, ShoppingBag, ShieldCheck, UserCheck, Flame } from 'lucide-react';
+import { Sidebar, NAV_ITEMS } from './components/Sidebar';
+import { RoleAuthModal } from './components/RoleAuthModal';
+import { ReceiptPrintModal } from './components/ReceiptPrintModal';
 import { DateFilter } from './components/DateFilter';
 import { OverviewCards } from './components/OverviewCards';
 import { RevenueChart } from './components/RevenueChart';
@@ -10,13 +14,22 @@ import { LatestOrdersPreview } from './components/LatestOrdersPreview';
 import { TopSellingItems } from './components/TopSellingItems';
 import { PeakHoursChart } from './components/PeakHoursChart';
 import { CustomerInsights } from './components/CustomerInsights';
-import { CustomersDirectory } from './components/CustomersDirectory';
+import { PosTerminal } from './components/PosTerminal';
 import { RecentOrdersTable } from './components/RecentOrdersTable';
+import { MenuManagement } from './components/MenuManagement';
 import { ExpensesPage } from './components/ExpensesPage';
-import { MenuDirectory } from './components/MenuDirectory';
-import { ExportActions } from './components/ExportActions';
+import { CustomersManagement } from './components/CustomersManagement';
+import { SettingsManagement } from './components/SettingsManagement';
 import { SkeletonCard, SkeletonChart } from './components/SkeletonLoader';
 import { useReportsData } from './hooks/useReportsData';
+import { reportsService } from './services/reportsService';
+
+const DashboardHero = lazy(() =>
+  import('./components/DashboardHero').then((m) => ({ default: m.DashboardHero }))
+);
+const ExportActions = lazy(() =>
+  import('./components/ExportActions').then((m) => ({ default: m.ExportActions }))
+);
 
 const queryClient = new QueryClient();
 
@@ -55,30 +68,69 @@ function isSameCalendarDay(a, b) {
   );
 }
 
-function MainDashboard() {
-  const [activeTab, setActiveTab] = useState('reports');
+function MainPlatform() {
+  const qc = useQueryClient();
+  const [activeTab, setActiveTab] = useState('overview');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [role, setRole] = useState(() => {
+    try {
+      return localStorage.getItem('hb_terminal_role') === 'cashier' ? 'cashier' : 'admin';
+    } catch {
+      return 'admin';
+    }
+  });
+  const [operatorName, setOperatorName] = useState(() => {
+    try {
+      return localStorage.getItem('hb_role_operator') || 'Outlet Owner';
+    } catch {
+      return 'Outlet Owner';
+    }
+  });
+  const [roleModalState, setRoleModalState] = useState({
+    open: false,
+    pendingTab: null,
+    pendingLabel: '',
+  });
+  const [receiptOrder, setReceiptOrder] = useState(null);
+
   const [currentPeriod, setCurrentPeriod] = useState('monthly');
   const [refDate, setRefDate] = useState(() => new Date());
   const [customRange, setCustomRange] = useState({ startDate: '', endDate: '' });
-  const [isDark, setIsDark] = useState(() => {
-    try {
-      return localStorage.getItem('hmb_web_theme') === 'dark';
-    } catch {
-      return false;
-    }
-  });
 
-  useEffect(() => {
-    const root = document.documentElement;
-    if (isDark) {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+  const isAdmin = role === 'admin';
+
+  const handleRoleChange = (nextRole, nextOperator) => {
+    setRole(nextRole);
+    setOperatorName(nextOperator || (nextRole === 'admin' ? 'Outlet Owner' : 'Front Desk'));
     try {
-      localStorage.setItem('hmb_web_theme', isDark ? 'dark' : 'light');
-    } catch (_) {}
-  }, [isDark]);
+      localStorage.setItem('hb_terminal_role', nextRole);
+      localStorage.setItem('hb_role_operator', nextOperator || '');
+    } catch {}
+    if (nextRole === 'admin' && roleModalState.pendingTab) {
+      setActiveTab(roleModalState.pendingTab);
+    } else if (nextRole === 'cashier' && (activeTab === 'expenses' || activeTab === 'reports')) {
+      setActiveTab('pos');
+    }
+  };
+
+  const requestAdminUnlock = (label = '', targetTab = null) => {
+    setRoleModalState({
+      open: true,
+      pendingTab: targetTab,
+      pendingLabel: label,
+    });
+  };
+
+  const handleSelectTab = (tabId, isLocked) => {
+    if (isLocked) {
+      const item = NAV_ITEMS.find((n) => n.id === tabId);
+      requestAdminUnlock(item?.label || 'Admin Module', tabId);
+      return;
+    }
+    setActiveTab(tabId);
+  };
 
   const filterParams = useMemo(
     () => ({
@@ -102,6 +154,17 @@ function MainDashboard() {
     isFetching,
     socketConnected,
   } = useReportsData(filterParams);
+
+  const markReceiptPaidMutation = useMutation({
+    mutationFn: (order) =>
+      reportsService.updateOrder(order._id, { paymentStatus: 'paid' }),
+    onSuccess: (updated) => {
+      if (updated) setReceiptOrder(updated);
+      qc.invalidateQueries({ queryKey: ['orders'] });
+      qc.invalidateQueries({ queryKey: ['analytics'] });
+      qc.invalidateQueries({ queryKey: ['syncStatus'] });
+    },
+  });
 
   const availableMonths = analytics?.availableMonths || [];
 
@@ -204,154 +267,290 @@ function MainDashboard() {
   );
 
   const showDateFilter =
-    activeTab === 'reports' ||
+    activeTab === 'overview' ||
     activeTab === 'orders' ||
     activeTab === 'expenses' ||
-    activeTab === 'export';
+    activeTab === 'reports';
+
+  const activeNavItem = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0];
+  const businessName = settings?.businessName || 'Honeymoon Briyani';
 
   return (
-    <div className="min-h-screen pb-14">
-      <Header
-        settings={settings}
-        syncStatus={syncStatus}
-        isFetching={isFetching}
-        socketConnected={socketConnected}
-        onRefresh={refetch}
+    <div className="min-h-screen flex bg-[#0B0A09] text-[#FAF3E0]">
+      <Sidebar
         activeTab={activeTab}
-        onTabChange={setActiveTab}
-        isDark={isDark}
-        onToggleTheme={() => setIsDark((d) => !d)}
+        onSelectTab={handleSelectTab}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+        role={role}
+        operatorName={operatorName}
+        onOpenRoleModal={() => requestAdminUnlock('', null)}
+        pendingBillsCount={analytics?.kpis?.pendingBillsCount || 0}
+        socketConnected={socketConnected}
+        isFetching={isFetching}
+        onRefresh={refetch}
+        businessName={businessName}
       />
 
-      {showDateFilter && (
-        <DateFilter
-          currentPeriod={currentPeriod}
-          refDate={refDate}
-          periodLabel={periodLabel}
-          canStepPrev={canStepPrev}
-          canStepNext={canStepNext}
-          isCurrentToday={isSameCalendarDay(refDate, new Date())}
-          availableMonths={availableMonths}
-          onPeriodChange={handlePeriodChange}
-          onStepPeriod={handleStepPeriod}
-          onSelectDate={(d) => setRefDate(d)}
-          onJumpToday={() => setRefDate(new Date())}
-          onCustomRangeChange={(startDate, endDate) => {
-            setCustomRange({ startDate, endDate });
-            setCurrentPeriod('custom');
-          }}
-        />
-      )}
-
-      <main className="max-w-7xl mx-auto px-4 md:px-8">
-        {isError && (
-          <div className="p-4 mb-6 rounded-2xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-200 text-xs font-semibold flex items-center justify-between">
-            <span>Unable to connect to backend server: {error?.message}</span>
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Sticky Top Utility Bar */}
+        <header className="no-print sticky top-0 z-20 hb-panel border-b border-amber-500/15 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
-              onClick={refetch}
-              className="px-3 py-1.5 bg-rose-600 text-white rounded-lg font-bold"
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden p-2 rounded-xl bg-stone-900 border border-stone-800 text-stone-200 hover:text-white"
+              aria-label="Open menu"
             >
-              Retry
+              <Menu className="w-5 h-5" />
+            </button>
+            <div className="lg:hidden w-8 h-8 rounded-lg bg-gradient-to-br from-[#F97316] to-[#92400E] flex items-center justify-center shrink-0">
+              <Flame className="w-4 h-4 text-[#FAF3E0]" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="font-display text-base sm:text-lg font-bold text-[#FAF3E0] truncate">
+                {activeNavItem.label}
+              </h1>
+              <p className="text-[11px] text-stone-400 truncate hidden sm:block">
+                {businessName} • {periodLabel}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {activeTab !== 'pos' && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('pos')}
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#F97316] to-[#EA580C] hover:brightness-110 text-[#FAF3E0] text-xs font-semibold flex items-center gap-1.5 shadow shadow-orange-950/60"
+              >
+                <ShoppingBag className="w-3.5 h-3.5" />
+                <span>New Bill</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => requestAdminUnlock('', null)}
+              className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                isAdmin
+                  ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300 hover:bg-emerald-950/70'
+                  : 'bg-amber-950/40 border-amber-500/30 text-amber-300 hover:bg-amber-950/70'
+              }`}
+            >
+              {isAdmin ? <ShieldCheck className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">{isAdmin ? 'Admin' : 'Cashier'}</span>
             </button>
           </div>
-        )}
+        </header>
 
-        {activeTab === 'reports' && (
-          isLoading ? (
-            <div className="space-y-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <SkeletonCard />
-                <SkeletonCard />
-                <SkeletonCard />
-                <SkeletonCard />
-                <SkeletonCard />
-                <SkeletonCard />
-              </div>
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <div className="lg:col-span-8">
-                  <SkeletonChart />
-                </div>
-                <div className="lg:col-span-4">
-                  <SkeletonChart />
-                </div>
-              </div>
+        {/* Main Viewport */}
+        <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          {isError && (
+            <div className="no-print p-4 mb-6 rounded-2xl border border-rose-500/35 bg-rose-950/40 text-rose-200 text-xs font-semibold flex items-center justify-between gap-3">
+              <span>Unable to reach cloud backend server: {error?.message}</span>
+              <button
+                type="button"
+                onClick={refetch}
+                className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-bold shrink-0"
+              >
+                Retry Connection
+              </button>
             </div>
-          ) : (
-            <div className="space-y-6">
-              <OverviewCards
-                kpis={analytics?.kpis}
-                customerInsights={analytics?.customerInsights}
-                onOpenOrders={() => setActiveTab('orders')}
-                onOpenExpenses={() => setActiveTab('expenses')}
-                onOpenCustomers={() => setActiveTab('customers')}
-              />
+          )}
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <div className="lg:col-span-8">
-                  <RevenueChart dailyTrend={analytics?.dailyTrend} />
-                </div>
-                <div className="lg:col-span-4">
-                  <PaymentBreakdown paymentBreakdown={analytics?.paymentBreakdown} />
-                </div>
+          {showDateFilter && (
+            <DateFilter
+              currentPeriod={currentPeriod}
+              refDate={refDate}
+              periodLabel={periodLabel}
+              canStepPrev={canStepPrev}
+              canStepNext={canStepNext}
+              isCurrentToday={isSameCalendarDay(refDate, new Date())}
+              availableMonths={availableMonths}
+              onPeriodChange={handlePeriodChange}
+              onStepPeriod={handleStepPeriod}
+              onSelectDate={(d) => setRefDate(d)}
+              onJumpToday={() => setRefDate(new Date())}
+              onCustomRangeChange={(startDate, endDate) => {
+                setCustomRange({ startDate, endDate });
+                setCurrentPeriod('custom');
+              }}
+            />
+          )}
 
-                <div className="lg:col-span-6">
-                  <LatestOrdersPreview
-                    recentOrders={analytics?.recentOrders}
-                    onOpenAllOrders={() => setActiveTab('orders')}
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+            >
+              {activeTab === 'overview' && (
+                <div className="space-y-6">
+                  <Suspense fallback={<div className="hb-hero-surface rounded-3xl h-[340px] mb-7 animate-pulse" />}>
+                    <DashboardHero
+                      analytics={analytics}
+                      settings={settings}
+                      onOpenPos={() => setActiveTab('pos')}
+                      onOpenOrders={() => setActiveTab('orders')}
+                    />
+                  </Suspense>
+
+                  {isLoading ? (
+                    <div className="space-y-6">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <SkeletonCard />
+                        <SkeletonCard />
+                        <SkeletonCard />
+                        <SkeletonCard />
+                        <SkeletonCard />
+                        <SkeletonCard />
+                      </div>
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                        <div className="lg:col-span-8">
+                          <SkeletonChart />
+                        </div>
+                        <div className="lg:col-span-4">
+                          <SkeletonChart />
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-6">
+                      <OverviewCards
+                        kpis={analytics?.kpis}
+                        customerInsights={analytics?.customerInsights}
+                        onOpenOrders={() => setActiveTab('orders')}
+                        onOpenExpenses={() => handleSelectTab('expenses', !isAdmin)}
+                        onOpenCustomers={() => setActiveTab('customers')}
+                      />
+
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                        <div className="lg:col-span-8">
+                          <RevenueChart dailyTrend={analytics?.dailyTrend} />
+                        </div>
+                        <div className="lg:col-span-4">
+                          <PaymentBreakdown paymentBreakdown={analytics?.paymentBreakdown} />
+                        </div>
+
+                        <div className="lg:col-span-6">
+                          <LatestOrdersPreview
+                            recentOrders={analytics?.recentOrders}
+                            onOpenAllOrders={() => setActiveTab('orders')}
+                            onSelectOrder={(ord) => setReceiptOrder(ord)}
+                          />
+                        </div>
+                        <div className="lg:col-span-6">
+                          <ExpensesSummaryCard
+                            expenseBreakdown={analytics?.expenseBreakdown}
+                            kpis={analytics?.kpis}
+                            onOpenExpenses={() => handleSelectTab('expenses', !isAdmin)}
+                          />
+                        </div>
+
+                        <div className="lg:col-span-4">
+                          <TopSellingItems topSellingItems={analytics?.topSellingItems} />
+                        </div>
+                        <div className="lg:col-span-4">
+                          <PeakHoursChart hourlyData={analytics?.hourlyData} />
+                        </div>
+                        <div className="lg:col-span-4">
+                          <CustomerInsights customerInsights={analytics?.customerInsights} />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activeTab === 'pos' && (
+                <PosTerminal
+                  settings={settings}
+                  onOrderCreated={(order) => setReceiptOrder(order)}
+                />
+              )}
+
+              {activeTab === 'orders' && (
+                <RecentOrdersTable
+                  filterParams={filterParams}
+                  settings={settings}
+                  fallbackOrders={analytics?.recentOrders}
+                  isAdmin={isAdmin}
+                  onOpenReceipt={(order) => setReceiptOrder(order)}
+                  onRequireAdmin={(label) => requestAdminUnlock(label, null)}
+                />
+              )}
+
+              {activeTab === 'menu' && (
+                <MenuManagement
+                  isAdmin={isAdmin}
+                  onRequireAdmin={(label) => requestAdminUnlock(label, null)}
+                />
+              )}
+
+              {activeTab === 'customers' && (
+                <CustomersManagement
+                  isAdmin={isAdmin}
+                  onRequireAdmin={(label) => requestAdminUnlock(label, null)}
+                />
+              )}
+
+              {activeTab === 'expenses' && (
+                <ExpensesPage
+                  filterParams={filterParams}
+                  analytics={analytics}
+                  settings={settings}
+                />
+              )}
+
+              {activeTab === 'reports' && (
+                <Suspense fallback={<SkeletonChart />}>
+                  <ExportActions
+                    analytics={analytics}
+                    settings={settings}
+                    syncStatus={syncStatus}
+                    periodLabel={periodLabel}
                   />
-                </div>
-                <div className="lg:col-span-6">
-                  <ExpensesSummaryCard
-                    expenseBreakdown={analytics?.expenseBreakdown}
-                    kpis={analytics?.kpis}
-                    onOpenExpenses={() => setActiveTab('expenses')}
-                  />
-                </div>
+                </Suspense>
+              )}
 
-                <div className="lg:col-span-4">
-                  <TopSellingItems topSellingItems={analytics?.topSellingItems} />
-                </div>
-                <div className="lg:col-span-4">
-                  <PeakHoursChart hourlyData={analytics?.hourlyData} />
-                </div>
-                <div className="lg:col-span-4">
-                  <CustomerInsights customerInsights={analytics?.customerInsights} />
-                </div>
-              </div>
-            </div>
-          )
-        )}
+              {activeTab === 'settings' && (
+                <SettingsManagement
+                  settings={settings}
+                  role={role}
+                  operatorName={operatorName}
+                  onOpenRoleModal={(label) => requestAdminUnlock(label || '', null)}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
 
-        {activeTab === 'orders' && (
-          <RecentOrdersTable
-            filterParams={filterParams}
-            settings={settings}
-            fallbackOrders={analytics?.recentOrders}
-          />
-        )}
+        <footer className="no-print text-center text-xs text-stone-500 py-5 border-t border-amber-500/10 mt-auto">
+          <p>{businessName} • Restaurant Billing, Operations & Live Cloud Backup Platform</p>
+        </footer>
+      </div>
 
-        {activeTab === 'expenses' && (
-          <ExpensesPage filterParams={filterParams} analytics={analytics} />
-        )}
+      {/* Shared Modals */}
+      <RoleAuthModal
+        isOpen={roleModalState.open}
+        onClose={() => setRoleModalState({ open: false, pendingTab: null, pendingLabel: '' })}
+        currentRole={role}
+        pendingTargetLabel={roleModalState.pendingLabel}
+        onRoleChange={handleRoleChange}
+      />
 
-        {activeTab === 'menu' && <MenuDirectory />}
-
-        {activeTab === 'customers' && <CustomersDirectory />}
-
-        {activeTab === 'export' && (
-          <ExportActions
-            analytics={analytics}
-            settings={settings}
-            syncStatus={syncStatus}
-            periodLabel={periodLabel}
-          />
-        )}
-      </main>
-
-      <footer className="text-center text-xs text-slate-400 py-6 border-t border-slate-200 dark:border-slate-800 mt-10 no-print">
-        <p>{settings?.businessName || 'HMB Bills'} • Restaurant Operations & Cloud Backup</p>
-      </footer>
+      <ReceiptPrintModal
+        order={receiptOrder}
+        settings={settings}
+        onClose={() => setReceiptOrder(null)}
+        onMarkPaid={(ord) => markReceiptPaidMutation.mutate(ord)}
+        isUpdatingPayment={markReceiptPaidMutation.isPending}
+      />
     </div>
   );
 }
@@ -359,7 +558,7 @@ function MainDashboard() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <MainDashboard />
+      <MainPlatform />
     </QueryClientProvider>
   );
 }

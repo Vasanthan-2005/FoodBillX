@@ -1,19 +1,22 @@
 import React from 'react';
 
 export const SkeletonCard = () => (
-  <div className="app-card p-5 animate-pulse space-y-3">
-    <div className="flex justify-between items-center">
-      <div className="h-3 bg-slate-200 dark:bg-slate-800 rounded w-24" />
-      <div className="h-9 w-9 bg-slate-200 dark:bg-slate-800 rounded-xl" />
+  <div className="hb-card p-5 animate-pulse space-y-3">
+    <div className="flex items-center justify-between">
+      <div className="h-3 w-24 rounded bg-stone-800" />
+      <div className="h-8 w-8 rounded-xl bg-stone-800" />
     </div>
-    <div className="h-7 bg-slate-200 dark:bg-slate-800 rounded w-32" />
-    <div className="h-3 bg-slate-100 dark:bg-slate-800/70 rounded w-28" />
+    <div className="h-7 w-32 rounded bg-stone-800" />
+    <div className="h-3 w-40 rounded bg-stone-900" />
   </div>
 );
 
-export const SkeletonChart = ({ heightClass = 'h-72' }) => (
-  <div className="app-card p-6 animate-pulse space-y-4">
-    <div className="h-4 bg-slate-200 dark:bg-slate-800 rounded w-48" />
-    <div className={`${heightClass} bg-slate-100 dark:bg-slate-800/60 rounded-xl`} />
+export const SkeletonChart = () => (
+  <div className="hb-card p-6 h-[340px] animate-pulse flex flex-col justify-between">
+    <div className="space-y-2">
+      <div className="h-4 w-44 rounded bg-stone-800" />
+      <div className="h-3 w-64 rounded bg-stone-900" />
+    </div>
+    <div className="h-52 w-full rounded-xl bg-stone-900/70" />
   </div>
 );

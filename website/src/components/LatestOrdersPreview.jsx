@@ -6,28 +6,26 @@ import {
   formatTimeOnly,
 } from '../utils/formatters';
 
-export const LatestOrdersPreview = ({ recentOrders = [], onOpenAllOrders }) => {
+export const LatestOrdersPreview = ({ recentOrders = [], onOpenAllOrders, onSelectOrder }) => {
   const preview = recentOrders.slice(0, 6);
 
   return (
-    <div className="app-card p-6 h-full flex flex-col">
+    <div className="hb-card p-5 sm:p-6 h-full flex flex-col">
       <div className="flex items-start justify-between gap-2 mb-4">
         <div>
-          <div className="flex items-center gap-2">
-            <Receipt className="w-5 h-5 text-blue-600" />
-            <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-              Latest Bills & Order Timings
-            </h3>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Exact billing time recorded on POS
+          <h3 className="font-display text-base font-bold text-[#FAF3E0] flex items-center gap-2">
+            <Receipt className="w-4 h-4 text-[#F97316]" />
+            Latest Bills & Order Timings
+          </h3>
+          <p className="text-xs text-stone-400 mt-0.5">
+            Exact IST billing timestamps • Tap any bill for receipt
           </p>
         </div>
         {onOpenAllOrders && (
           <button
             type="button"
             onClick={onOpenAllOrders}
-            className="text-xs font-semibold text-orange-600 hover:text-orange-700 dark:text-orange-400 flex items-center gap-1 shrink-0"
+            className="text-xs font-semibold text-amber-400 hover:text-amber-300 flex items-center gap-1 shrink-0"
           >
             <span>All orders</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -36,46 +34,54 @@ export const LatestOrdersPreview = ({ recentOrders = [], onOpenAllOrders }) => {
       </div>
 
       {preview.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center py-8 text-slate-400 text-sm">
+        <div className="flex-1 flex items-center justify-center py-8 text-stone-500 text-xs">
           No bills recorded for this period
         </div>
       ) : (
-        <div className="divide-y divide-slate-100 dark:divide-slate-800">
-          {preview.map((order) => (
-            <div
-              key={order._id || order.id || order.orderNumber}
-              onClick={onOpenAllOrders}
-              className="py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-xl px-2 -mx-2 transition-colors"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-bold text-orange-600 dark:text-orange-400 tabular-nums">
-                    {order.orderNumber}
-                  </span>
-                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
-                    {order.customerName || 'Walk-in Customer'}
-                  </span>
+        <div className="divide-y divide-stone-800/80">
+          {preview.map((order) => {
+            const isPending = (order.paymentStatus || '').toLowerCase() === 'pending';
+            return (
+              <div
+                key={order._id || order.id || order.orderNumber}
+                onClick={() => (onSelectOrder ? onSelectOrder(order) : onOpenAllOrders?.())}
+                className="py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-stone-900/70 rounded-xl px-2.5 -mx-2.5 transition-colors"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-amber-400 tabular-nums">
+                      #{order.orderNumber}
+                    </span>
+                    <span className="text-xs font-semibold text-[#FAF3E0] truncate">
+                      {order.customerName || 'Walk-in Customer'}
+                    </span>
+                    {isPending && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] font-semibold text-amber-300">
+                        Pending
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] text-stone-400 mt-0.5 tabular-nums">
+                    <Clock className="w-3 h-3 text-stone-500 shrink-0" />
+                    <span className="font-semibold text-stone-300">
+                      {formatTimeOnly(order.createdAt)}
+                    </span>
+                    <span>•</span>
+                    <span>{formatDateOnly(order.createdAt)}</span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                  <Clock className="w-3 h-3 text-slate-400 shrink-0" />
-                  <span className="font-semibold text-slate-700 dark:text-slate-300">
-                    {formatTimeOnly(order.createdAt)}
-                  </span>
-                  <span>•</span>
-                  <span>{formatDateOnly(order.createdAt)}</span>
-                </div>
-              </div>
 
-              <div className="text-right shrink-0">
-                <span className="text-sm font-bold text-slate-900 dark:text-white tabular-nums block">
-                  {formatCurrency(order.grandTotal)}
-                </span>
-                <span className="text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">
-                  {order.paymentMethod || 'cash'}
-                </span>
+                <div className="text-right shrink-0">
+                  <span className="text-sm font-bold text-[#FAF3E0] tabular-nums block">
+                    {formatCurrency(order.grandTotal)}
+                  </span>
+                  <span className="text-[10px] font-semibold uppercase text-stone-400">
+                    {order.paymentMethod || 'cash'}
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
