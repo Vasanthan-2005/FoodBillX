@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 import { reportsService } from '../services/reportsService';
+import { API_BASE_URL } from '../services/api';
 
 export const useReportsData = (filterParams) => {
   const queryClient = useQueryClient();
@@ -35,8 +36,7 @@ export const useReportsData = (filterParams) => {
   }, [analyticsQuery.dataUpdatedAt]);
 
   useEffect(() => {
-    const baseApi = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
-    const socketUrl = baseApi.replace(/\/api\/v1\/?$/, '');
+    const socketUrl = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
     const socket = io(socketUrl, {
       transports: ['websocket', 'polling'],
       reconnectionAttempts: 5,
